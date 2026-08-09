@@ -6,6 +6,7 @@ from embit.descriptor.errors import ArgumentError
 from embit.networks import NETWORKS
 from embit.psbt import PSBT, DerivationPath, InputScope, OutputScope, PSBTError
 from embit.ec import PublicKey
+from embit.transaction import SIGHASH
 from io import BytesIO
 from typing import List
 
@@ -36,6 +37,18 @@ class PSBTVerificationError(Exception):
     steps are determined by the specific subclass error encountered).
     """
     pass
+
+
+class PSBTFidelityBondError(PSBTVerificationError, ValueError):
+    """
+    A fidelity bond redemption that this seed will not sign: anything other than a lone
+    BIP-46 bond input, at this seed's BIP-46 path for that locktime, spent to one output
+    with the bond's own timelocks.
+
+    Also a ValueError, which is what these checks raised before they had a type.
+    """
+    pass
+
 
 
 class PSBTOutputOwnershipClaimError(PSBTVerificationError):
@@ -790,7 +803,7 @@ class PSBTParser():
         """
         self.num_inputs = len(self.psbt.inputs)
         self.verified_input_derivation_paths = []
-        for inp in self.psbt.inputs:
+        for input_index, inp in enumerate(self.psbt.inputs):
             # Verify every entry on this input that claims our fingerprint
             try:
                 verified_derivation_paths = PSBTParser._get_seed_derivation_paths(inp, self.root, child_key_derivation_cache)
@@ -803,6 +816,8 @@ class PSBTParser():
             script_pubkey = inp.script_pubkey
 
             inp_policy = PSBTParser._get_policy(inp, script_pubkey, self.psbt.xpubs, child_key_derivation_cache)
+            if inp_policy.get("fidelity_bond"):
+                self._validate_fidelity_bond_input(input_index, inp, script_pubkey)
             if self.policy == None:
                 self.policy = inp_policy
             else:
@@ -973,6 +988,11 @@ class PSBTParser():
         pubkeys are the ones the input really spends with.
         """
         policy_type = inp_policy["type"]
+
+        if inp_policy.get("fidelity_bond"):
+            # A BIP-46 timelocked witness script spends with exactly one key, which
+            # _get_policy read from the script _verify_input_scripts already checked.
+            return inp_policy["pubkey"] == public_key.sec().hex()
 
         if policy_type == "p2tr":
             tweaked_public_key = public_key.taproot_tweak(inp.taproot_merkle_root or b"")
@@ -1370,6 +1390,12 @@ class PSBTParser():
                 trimmed_psbt.inputs[i].final_scriptwitness = inp.final_scriptwitness
             else:
                 trimmed_psbt.inputs[i].partial_sigs = inp.partial_sigs
+                if PSBTParser._is_fidelity_bond_scope(inp):
+                    # JoinMarket's finalizer needs these fields to verify and build the
+                    # final P2WSH witness from the returned partial signature.
+                    trimmed_psbt.inputs[i].witness_utxo = inp.witness_utxo
+                    trimmed_psbt.inputs[i].witness_script = inp.witness_script
+                    trimmed_psbt.inputs[i].sighash_type = inp.sighash_type
 
         return trimmed_psbt
 
@@ -1491,6 +1517,19 @@ class PSBTParser():
                 script = scope.redeem_script
 
             if script is not None:
+                if script_type == "p2wsh":
+                    from seedsigner.helpers import fidelity_bonds
+                    try:
+                        bond = fidelity_bonds.parse_witness_script(script)
+                        policy.update({
+                            "fidelity_bond": True,
+                            "locktime": bond.locktime,
+                            "pubkey": bond.pubkey.sec().hex(),
+                        })
+                        return policy
+                    except ValueError:
+                        pass
+
                 m, n, pubkeys = PSBTParser._parse_multisig(script)
 
                 # check pubkeys are derived from cosigners
@@ -1535,7 +1574,13 @@ class PSBTParser():
             not go through the same scrutiny that change candidates do.
 
         Cosigner information, if provided, is evaluated later.
+
+        A fidelity bond redemption has no change: its single output is always shown as a
+        spend.
         """
+        if self.policy.get("fidelity_bond"):
+            return False
+
         # The outlier: a single sig p2sh output when the inputs are p2sh-p2wpkh.
         if (
             self.policy["type"] == "p2sh-p2wpkh"    # Input is nested single sig
@@ -1572,6 +1617,60 @@ class PSBTParser():
         # Shouldn't be able to reach here. Just a guard against a future developer calling
         # this with invalid args.
         raise RuntimeError(f"Not a single-sig script type: {policy_type}")
+
+
+    @staticmethod
+    def _is_fidelity_bond_scope(scope) -> bool:
+        if scope.witness_script is None:
+            return False
+        from seedsigner.helpers import fidelity_bonds
+        try:
+            fidelity_bonds.parse_witness_script(scope.witness_script)
+        except ValueError:
+            return False
+        return True
+
+
+    def _validate_fidelity_bond_input(self, input_index, inp, script_pubkey):
+        from seedsigner.helpers import fidelity_bonds
+
+        if len(self.psbt.inputs) != 1 or len(self.psbt.outputs) != 1:
+            raise PSBTFidelityBondError("Fidelity bond redemption requires one input and one output")
+        if inp.witness_utxo is None:
+            raise PSBTFidelityBondError("Fidelity bond input requires a witness UTXO")
+        if script.p2wsh(inp.witness_script) != script_pubkey:
+            raise PSBTFidelityBondError("Fidelity bond witness script does not match the UTXO")
+        if inp.sighash_type != SIGHASH.ALL:
+            raise PSBTFidelityBondError("Fidelity bond input requires SIGHASH_ALL")
+
+        # The review screens show no timelocks, so pin them: the locktime must be the
+        # bond's own (any later value silently delays the redemption) and the sequence
+        # must disable BIP 68, so it cannot add a hidden relative delay either.
+        bond = fidelity_bonds.parse_witness_script(inp.witness_script)
+        if self.psbt.tx.locktime < bond.locktime:
+            raise PSBTFidelityBondError("Fidelity bond transaction locktime is too early")
+        if self.psbt.tx.locktime > bond.locktime:
+            raise PSBTFidelityBondError("Fidelity bond transaction locktime is later than the bond")
+        sequence = self.psbt.tx.vin[input_index].sequence
+        if sequence == 0xFFFFFFFF:
+            raise PSBTFidelityBondError("Fidelity bond input sequence is final")
+        if not sequence & 0x80000000:
+            raise PSBTFidelityBondError("Fidelity bond input sequence sets a relative locktime")
+
+        derivation = inp.bip32_derivations.get(bond.pubkey)
+        if derivation is None or len(inp.bip32_derivations) != 1:
+            raise PSBTFidelityBondError("Fidelity bond input requires its BIP32 derivation")
+        path = bip32.path_to_str(derivation.derivation)
+        try:
+            parsed_path = fidelity_bonds.parse_derivation_path(path, self.network)
+        except ValueError as e:
+            raise PSBTFidelityBondError(f"Fidelity bond key is not at a BIP 46 path: {e}") from e
+        if parsed_path.index != bond.index:
+            raise PSBTFidelityBondError("Fidelity bond path does not match its locktime")
+        if derivation.fingerprint != self.root.my_fingerprint:
+            raise PSBTFidelityBondError("Fidelity bond fingerprint does not match the seed")
+        if self.root.derive(derivation.derivation).to_public().key != bond.pubkey:
+            raise PSBTFidelityBondError("Fidelity bond pubkey does not match the seed")
 
 
     @staticmethod
@@ -2469,3 +2568,4 @@ class PSBTParser():
 
         else:
             return self.fee_amount > ((self.HIGH_FEES_WARNING_THRESHOLD / 100) * total_output_value_excluding_change)
+

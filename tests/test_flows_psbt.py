@@ -22,6 +22,91 @@ from seedsigner.models.settings import SettingsConstants
 
 class TestPSBTFlows(FlowTest):
 
+    EXPIRED_FIDELITY_BOND_PSBT = "cHNidP8BAFICAAAAARERERERERERERERERERERERERERERERERERERERERERAAAAAAD+////AbiCAQAAAAAAFgAUwM681sPTyox13F7GLr5VMw75EOIA4QteAAEBK6CGAQAAAAAAIgAgve6VFTWfyd+RIxhSO0zSLxwLVBAjLclDvnP59PB+Oa0BAwQBAAAAAQUqBADhC16xdSECobCfkwc8Y/IFCGRAiYFBwMPG0k9poY22CCJLzxQ/oBGsIgYCobCfkwc8Y/IFCGRAiYFBwMPG0k9poY22CCJLzxQ/oBEYc8XaClQAAIAAAACAAAAAgAIAAAAAAAAAAAA="
+
+    def test_delayed_fidelity_bond_redemption_is_refused(self):
+        """
+        A bond spend whose nLockTime is later than the bond's would sign a redemption
+        that cannot confirm until then. None of the review screens show it, so the
+        PSBT must be refused before review.
+        """
+        delayed_psbt = PSBT.parse(a2b_base64(self.EXPIRED_FIDELITY_BOND_PSBT))
+        delayed_psbt.locktime = 4294967294
+
+        def load_psbt_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data(delayed_psbt.to_base64())
+
+        def load_seed_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data("0000" * 11 + "0003")
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_psbt_into_decoder),
+            FlowStep(psbt_views.PSBTSelectSeedView, button_data_selection=psbt_views.PSBTSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanSeedQRView, before_run=load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(psbt_views.PSBTOverviewView, is_redirect=True),
+            FlowStep(psbt_views.PSBTFidelityBondUnsupportedView, button_data_selection=psbt_views.PSBTFidelityBondUnsupportedView.DISCARD),
+            FlowStep(MainMenuView),
+        ])
+
+    def test_spend_expired_fidelity_bond(self):
+        def load_psbt_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data(self.EXPIRED_FIDELITY_BOND_PSBT)
+
+        def load_seed_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data("0000" * 11 + "0003")
+
+        def verify_signed_bond_psbt(view):
+            bond_input = self.controller.psbt.inputs[0]
+            assert len(bond_input.partial_sigs) == 1
+            assert bond_input.witness_utxo is not None
+            assert bond_input.witness_script is not None
+            assert bond_input.sighash_type == 1
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_psbt_into_decoder),
+            FlowStep(psbt_views.PSBTSelectSeedView, button_data_selection=psbt_views.PSBTSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanSeedQRView, before_run=load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTWarningView, button_data_selection=psbt_views.PSBTWarningView.CONTINUE),
+            FlowStep(psbt_views.PSBTWarningView, is_redirect=True),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTAddressDetailsView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTFinalizeView, button_data_selection=psbt_views.PSBTFinalizeView.APPROVE_PSBT),
+            FlowStep(psbt_views.PSBTSignedQRDisplayView, before_run=verify_signed_bond_psbt, screen_return_value=0),
+            FlowStep(MainMenuView),
+        ])
+
+    def test_non_bip46_fidelity_bond_routes_to_unsupported_bond_view(self):
+        """
+        A bond on an ordinary BIP 84 key (JoinMarket NG's documented signer test vector)
+        is rejected with an explanation instead of an unhandled exception.
+        """
+        from test_fidelity_bond_psbt import JMNG_BIP84_REDEMPTION_PSBT
+
+        def load_psbt_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data(JMNG_BIP84_REDEMPTION_PSBT)
+
+        def load_seed_into_decoder(view: scan_views.ScanView):
+            view.decoder.add_data("0000" * 11 + "0003")
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_psbt_into_decoder),
+            FlowStep(psbt_views.PSBTSelectSeedView, button_data_selection=psbt_views.PSBTSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanSeedQRView, before_run=load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(psbt_views.PSBTOverviewView, is_redirect=True),
+            FlowStep(psbt_views.PSBTFidelityBondUnsupportedView, button_data_selection=psbt_views.PSBTFidelityBondUnsupportedView.DISCARD),
+            FlowStep(MainMenuView),
+        ])
+
     def test_scan_psbt_first_then_correct_seedqr_flow(self):
         """
             Selecting "Scan" from the MainMenuView and scanning a PSBT should enter the PSBTSelectSeedView flow

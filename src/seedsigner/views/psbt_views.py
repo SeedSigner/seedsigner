@@ -3,7 +3,7 @@ import logging
 from gettext import gettext as _
 
 from seedsigner.models.psbt_parser import (PSBTChangeDerivationPathError,
-    PSBTExtraneousInputScriptError, PSBTInputAmountVerificationError,
+    PSBTExtraneousInputScriptError, PSBTFidelityBondError, PSBTInputAmountVerificationError,
     PSBTInputOwnershipClaimError, PSBTInputOwnershipContradictionError,
     PSBTInputScriptMismatchError, PSBTMalformedOpReturnError, PSBTMissingInputScriptError,
     PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError, PSBTNegativeFeeError,
@@ -200,6 +200,11 @@ class PSBTOverviewView(View):
 
             except PSBTMissingInputUtxoError:
                 self.set_redirect(Destination(PSBTMissingInputUtxoView, clear_history=True))
+                return
+
+            except PSBTFidelityBondError as e:
+                logger.error(f"Fidelity bond redemption rejected: {e}")
+                self.set_redirect(Destination(PSBTFidelityBondUnsupportedView, clear_history=True))
                 return
 
             except PSBTInputAmountVerificationError as e:
@@ -1229,6 +1234,31 @@ class PSBTMissingInputUtxoView(View):
 
         # We're done with this PSBT. Route back to MainMenuView, which clears all
         # ephemeral data (except in-memory seeds).
+        # Set clear_history to disable returning via BACK button.
+        return Destination(MainMenuView, clear_history=True)
+
+
+
+class PSBTFidelityBondUnsupportedView(View):
+    """
+    Reached when a fidelity bond redemption fails the bond rules (see
+    PSBTFidelityBondError). Most often the bond key is not at this seed's BIP-46 path,
+    e.g. a bond created from an ordinary receive key. Not an attack, but not signable.
+    """
+    DISCARD = ButtonOption("Discard transaction")
+
+    def run(self):
+        self.run_screen(
+            WarningScreen,
+            # TRANSLATOR_NOTE: A fidelity bond is a JoinMarket timelocked deposit
+            title=_("Fidelity Bond"),
+            status_headline=_("Can't sign this bond"),
+            # TRANSLATOR_NOTE: BIP 46 is the standard for timelocked fidelity bond keys; should probably NOT be translated
+            text=_("Only bonds created from this seed's BIP 46 export can be signed."),
+            button_data=[self.DISCARD],
+            show_back_button=False,
+        )
+
         # Set clear_history to disable returning via BACK button.
         return Destination(MainMenuView, clear_history=True)
 
