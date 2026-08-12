@@ -816,7 +816,9 @@ class PSBTParser():
             script_pubkey = inp.script_pubkey
 
             inp_policy = PSBTParser._get_policy(inp, script_pubkey, self.psbt.xpubs, child_key_derivation_cache)
-            if inp_policy.get("fidelity_bond"):
+            if inp_policy.get("fidelity_bond") and verified_derivation_paths:
+                # Only an input this seed provably signs gets the bond rules. A false or
+                # foreign claim is left to the ownership findings above, which outrank it.
                 self._validate_fidelity_bond_input(input_index, inp, script_pubkey)
             if self.policy == None:
                 self.policy = inp_policy

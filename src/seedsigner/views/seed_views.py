@@ -643,7 +643,7 @@ class SeedFidelityBondWarningView(View):
             DireWarningScreen,
             title=_("Fidelity Bond"),
             status_headline=_("Funds will be locked"),
-            text=_("Funds cannot be spent before the selected month. Past dates are already spendable. Use one deposit and verify the address before funding."),
+            text=_("Register with JoinMarket NG and test a redemption before funding."),
             button_data=[self.CONTINUE],
         )
         if selected_menu_num == RET_CODE__BACK_BUTTON:
@@ -657,18 +657,32 @@ class SeedFidelityBondYearView(View):
         self.seed = seed
 
     def run(self):
-        from datetime import datetime, timezone
         from seedsigner.helpers import fidelity_bonds
 
-        years = list(range(fidelity_bonds.MIN_YEAR, fidelity_bonds.MAX_YEAR + 1))
-        button_data = [ButtonOptionWithoutTranslation(str(year), return_data=year) for year in years]
-        current_year = datetime.now(timezone.utc).year
-        selected_button = min(max(current_year, fidelity_bonds.MIN_YEAR), fidelity_bonds.MAX_YEAR) - fidelity_bonds.MIN_YEAR
+        dates = fidelity_bonds.future_year_months()
+        if not dates:
+            return Destination(
+                ErrorView,
+                view_args=dict(
+                    title=_("No Future Locktimes"),
+                    text=_("BIP 46 locktimes are only available through 2099."),
+                    button_text=_("Back to Seed Options"),
+                    next_destination=Destination(
+                        SeedOptionsView,
+                        view_args=dict(seed=self.seed),
+                        clear_history=True,
+                    ),
+                ),
+            )
+        years = list(dict.fromkeys(year for year, _ in dates))
+        button_data = [
+            ButtonOptionWithoutTranslation(str(year), return_data=year) for year in years
+        ]
         selected_menu_num = self.run_screen(
             ButtonListScreen,
             title=_("Bond Year"),
             button_data=button_data,
-            selected_button=selected_button,
+            selected_button=0,
         )
         if selected_menu_num == RET_CODE__BACK_BUTTON:
             return Destination(BackStackView)
@@ -690,7 +704,18 @@ class SeedFidelityBondMonthView(View):
         self.year = year
 
     def run(self):
-        button_data = [ButtonOption(month, return_data=index + 1) for index, month in enumerate(self.MONTHS)]
+        from seedsigner.helpers import fidelity_bonds
+
+        months = [
+            month
+            for year, month in fidelity_bonds.future_year_months()
+            if year == self.year
+        ]
+        if not months:
+            return Destination(BackStackView)
+        button_data = [
+            ButtonOption(self.MONTHS[month - 1], return_data=month) for month in months
+        ]
         selected_menu_num = self.run_screen(
             ButtonListScreen,
             title=_("Bond Month"),
@@ -710,6 +735,7 @@ class SeedFidelityBondMonthView(View):
 
 class SeedFidelityBondAddressView(View):
     SHOW_QR = ButtonOption("Show QR")
+    EXPORT_REGISTRATION = ButtonOption("Export registration QR")
 
     def __init__(self, seed: Seed, year: int, month: int):
         from seedsigner.helpers import fidelity_bonds
@@ -726,15 +752,28 @@ class SeedFidelityBondAddressView(View):
     def run(self):
         selected_menu_num = self.run_screen(
             seed_screens.SeedFidelityBondAddressScreen,
-            button_data=[self.SHOW_QR],
+            button_data=[self.SHOW_QR, self.EXPORT_REGISTRATION],
             year=self.year,
             month=self.month,
             derivation_path=self.derivation_path,
             address=self.address,
         )
         if selected_menu_num == RET_CODE__BACK_BUTTON:
-            return Destination(BackStackView)
-        return Destination(SeedFidelityBondAddressQRView, view_args=dict(address=self.address))
+            return Destination(
+                SeedOptionsView,
+                view_args=dict(seed=self.seed),
+                clear_history=True,
+            )
+        if selected_menu_num == 0:
+            return Destination(SeedFidelityBondAddressQRView, view_args=dict(address=self.address))
+        return Destination(
+            SeedFidelityBondRegistrationQRView,
+            view_args=dict(
+                seed=self.seed,
+                index=self.index,
+                network=self.settings.get_value(SettingsConstants.SETTING__NETWORK),
+            ),
+        )
 
 
 class SeedFidelityBondAddressQRView(View):
@@ -746,6 +785,20 @@ class SeedFidelityBondAddressQRView(View):
         from seedsigner.gui.screens.screen import QRDisplayScreen
 
         self.run_screen(QRDisplayScreen, qr_encoder=GenericStaticQrEncoder(data=self.address))
+        return Destination(BackStackView)
+
+
+class SeedFidelityBondRegistrationQRView(View):
+    def __init__(self, seed: Seed, index: int, network: str):
+        from seedsigner.helpers import fidelity_bonds
+
+        super().__init__()
+        self.payload = fidelity_bonds.registration_payload(seed.seed_bytes, index, network)
+
+    def run(self):
+        from seedsigner.gui.screens.screen import QRDisplayScreen
+
+        self.run_screen(QRDisplayScreen, qr_encoder=GenericStaticQrEncoder(data=self.payload))
         return Destination(BackStackView)
 
 
@@ -2420,8 +2473,12 @@ class SeedSignMessageConfirmAddressView(View):
             raise Exception(_("Signing messages for custom derivation paths not supported"))
 
         if addr_format["network"] != SettingsConstants.MAINNET:
-            # We're in either Testnet or Regtest or...?
-            if self.settings.get_value(SettingsConstants.SETTING__NETWORK) in [SettingsConstants.TESTNET, SettingsConstants.REGTEST]:
+            # A coin-type-1 path can be Testnet, Signet, or Regtest.
+            if self.settings.get_value(SettingsConstants.SETTING__NETWORK) in [
+                SettingsConstants.TESTNET,
+                SettingsConstants.SIGNET,
+                SettingsConstants.REGTEST,
+            ]:
                 addr_format["network"] = self.settings.get_value(SettingsConstants.SETTING__NETWORK)
             else:
                 from seedsigner.views.view import NetworkMismatchErrorView
@@ -2475,7 +2532,14 @@ class SeedSignMessageSignedMessageQRView(View):
         derivation_path = data["derivation_path"]
         message: str = data["message"]
 
-        self.signed_message = embit_utils.sign_message(seed_bytes=self.seed.seed_bytes, derivation=derivation_path, msg=message.encode())
+        self.signed_message = embit_utils.sign_message(
+            seed_bytes=self.seed.seed_bytes,
+            derivation=derivation_path,
+            msg=message.encode(),
+            embit_network=SettingsConstants.map_network_to_embit(
+                self.settings.get_value(SettingsConstants.SETTING__NETWORK)
+            ),
+        )
 
 
     def run(self):

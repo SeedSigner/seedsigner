@@ -1,7 +1,9 @@
 """BIP 46 timelocked fidelity bond helpers."""
 
+import json
 import re
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 from embit import bip32, ec, script
 from embit.networks import NETWORKS
@@ -53,7 +55,11 @@ def _require_index(index: int) -> None:
 def _coin_type(network: str) -> int:
     if network == SettingsConstants.MAINNET:
         return 0
-    if network in (SettingsConstants.TESTNET, SettingsConstants.REGTEST):
+    if network in (
+        SettingsConstants.TESTNET,
+        SettingsConstants.SIGNET,
+        SettingsConstants.REGTEST,
+    ):
         return 1
     raise ValueError("unsupported network")
 
@@ -71,6 +77,20 @@ def year_month_to_index(year: int, month: int) -> int:
     if type(month) is not int or not 1 <= month <= 12:
         raise ValueError("month must be between 1 and 12")
     return (year - MIN_YEAR) * 12 + month - 1
+
+
+def future_year_months(now: datetime | None = None) -> list[tuple[int, int]]:
+    """Return BIP 46 months strictly after the current UTC month."""
+    if now is None:
+        now = datetime.now(timezone.utc)
+    else:
+        now = now.astimezone(timezone.utc)
+    return [
+        (year, month)
+        for year in range(MIN_YEAR, MAX_YEAR + 1)
+        for month in range(1, 13)
+        if (year, month) > (now.year, now.month)
+    ]
 
 
 def index_to_locktime(index: int) -> int:
@@ -226,6 +246,35 @@ def derive_address(
     return script.p2wsh(derive_witness_script(seed_bytes, index, network)).address(
         NETWORKS[embit_network]
     )
+
+
+def registration_payload(seed_bytes: bytes, index: int, network: str) -> str:
+    """Return the canonical single-QR BIP 46 registration payload."""
+    if not isinstance(seed_bytes, bytes):
+        raise ValueError("seed_bytes must be bytes")
+    embit_network = SettingsConstants.map_network_to_embit(network)
+    network_name = SettingsConstants.map_network_to_name(network)
+    if embit_network is None or network_name is None:
+        raise ValueError("unsupported network")
+
+    root = bip32.HDKey.from_seed(seed_bytes, version=NETWORKS[embit_network]["xprv"])
+    year, month = index_to_year_month(index)
+    locktime = index_to_locktime(index)
+    path = derivation_path(index, network)
+    pubkey = derive_pubkey(seed_bytes, index, network).sec().hex()
+    payload = {
+        "type": "seedsigner-bip46",
+        "version": 1,
+        "network": network_name,
+        "master_fingerprint": root.my_fingerprint.hex(),
+        "derivation_path": path,
+        "index": index,
+        "locktime": locktime,
+        "locktime_date": f"{year:04d}-{month:02d}",
+        "pubkey": pubkey,
+        "address": derive_address(seed_bytes, index, network),
+    }
+    return json.dumps(payload, separators=(",", ":"), ensure_ascii=True)
 
 
 def parse_certificate(certificate: str) -> FidelityBondCertificate:
