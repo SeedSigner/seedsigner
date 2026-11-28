@@ -2051,13 +2051,15 @@ class UnsupportedMultisigDescriptorView(View):
     malicious, but we can't tell which. Either way, SeedSigner won't verify addresses
     with it.
     """
+    OK = ButtonOption("OK")
+
     def run(self):
         self.run_screen(
             WarningScreen,
             title=_("Caution"),
             status_headline=_("Unsupported Descriptor"),
-            text=_("SeedSigner can't verify addresses with this descriptor."),
-            button_data=[ButtonOption("OK")],
+            text=_("This device can't verify addresses with this descriptor."),
+            button_data=[self.OK],
         )
 
         return Destination(BackStackView)
@@ -2072,6 +2074,7 @@ class VerifyMultisigWalletDescriptorView(View):
     passes, we move on to present the descriptor details.
     """
     def run(self):
+        failure_destination = None
         psbt_parser = self.controller.psbt_parser
         if psbt_parser is not None:
             from seedsigner.models.psbt_parser import (PSBTChangeDescriptorMismatchError,
@@ -2082,16 +2085,13 @@ class VerifyMultisigWalletDescriptorView(View):
                 psbt_parser.verify_multisig_descriptor(self.controller.multisig_wallet_descriptor)
 
             except PSBTUnsupportedMultisigDescriptorError:
-                # Drop the refused descriptor
-                self.controller.multisig_wallet_descriptor = None
-                return Destination(UnsupportedMultisigDescriptorView, skip_current_view=True)
+                failure_destination = Destination(UnsupportedMultisigDescriptorView, skip_current_view=True)
 
             except PSBTInputDescriptorMismatchError:
                 # The descriptor is for a different wallet than the one this psbt spends
-                # from. Drop it and skip this view so that BACK returns to the prompt to
-                # load a descriptor, where the user can try another one.
-                self.controller.multisig_wallet_descriptor = None
-                return Destination(PSBTInputDescriptorMismatchView, skip_current_view=True)
+                # from. Skip this view so that BACK returns to the prompt to load a
+                # descriptor, where the user can try another one.
+                failure_destination = Destination(PSBTInputDescriptorMismatchView, skip_current_view=True)
 
             except PSBTChangeDescriptorMismatchError as e:
                 # The descriptor matches the inputs, but one of the change outputs pays to
@@ -2100,16 +2100,19 @@ class VerifyMultisigWalletDescriptorView(View):
                 is_change = PSBTParser.is_change_branch(change_data["verified_derivation_path"])
                 # This psbt is done. Set clear_history to disable returning via BACK
                 # button.
-                return Destination(PSBTAddressVerificationFailedView, view_args=dict(is_change=is_change), clear_history=True)
+                failure_destination = Destination(PSBTAddressVerificationFailedView, view_args=dict(is_change=is_change), clear_history=True)
 
         else:
             # There's no psbt to check the descriptor against, as in the address
             # verification and address explorer flows. So we only check its form.
             from seedsigner.helpers import embit_utils
             if not embit_utils.is_supported_multisig_descriptor(self.controller.multisig_wallet_descriptor):
-                # Drop the refused descriptor
-                self.controller.multisig_wallet_descriptor = None
-                return Destination(UnsupportedMultisigDescriptorView, skip_current_view=True)
+                failure_destination = Destination(UnsupportedMultisigDescriptorView, skip_current_view=True)
+
+        if failure_destination is not None:
+            # Drop the refused descriptor
+            self.controller.multisig_wallet_descriptor = None
+            return failure_destination
 
         return Destination(MultisigWalletDescriptorView, skip_current_view=True)
 

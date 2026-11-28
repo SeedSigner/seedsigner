@@ -1026,7 +1026,7 @@ class PSBTUnsortedMultisigKeysView(View):
             WarningScreen,
             title=_("Transaction Problem"),
             status_headline=None,
-            text=_("A multisig output to this seed does not properly sort its keys. SeedSigner only supports BIP-67 compliant wallets."),
+            text=_("A multisig output to this seed does not properly sort its keys. This device only supports BIP-67 compliant wallets."),
             button_data=[self.DISCARD],
             show_back_button=False,
         )
