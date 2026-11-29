@@ -25,7 +25,7 @@ dependencies = [
 description = "Build an offline, airgapped Bitcoin signing device for less than $50!"
 name = "seedsigner"
 readme = "README.md"
-# 3.10 = minimum supported; 3.12 = what SeedSigner OS ships (3.12.10). CI tests both.
+# CI tests 3.12.10, what SeedSigner OS ships.
 requires-python = ">=3.10,<3.13"
 version = "0.8.8"
 
