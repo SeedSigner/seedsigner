@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: seedsigner 0.8.8\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 18:57+0000\n"
+"POT-Creation-Date: 2026-11-29 19:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -918,11 +918,13 @@ msgstr ""
 
 #. Variable is the percentage of the total output value (excluding change) that
 #. the fee exceeds. (e.g. "This transaction has a fee higher than 25% of the
-#. total output value (excluding change).")
+#. total output value (excluding change).") If your language uses the percent
+#. sign ("%"), your translation must also use two percent signs ("%%") due to
+#. python formatting oddities. "{}%%" will be rendered as "25%".
 #: src/seedsigner/views/psbt_views.py
 #, python-format
 msgid ""
-"This transaction has a fee higher than {}% of the total output value "
+"This transaction has a fee higher than {}%% of the total output value "
 "(excluding change)."
 msgstr ""
 
