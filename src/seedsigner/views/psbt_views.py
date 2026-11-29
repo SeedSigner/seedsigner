@@ -453,20 +453,22 @@ class BasePSBTChangeView(View):
         self.change_address_num = change_address_num
 
 
-    def get_next_destination(self) -> Destination:
+    def get_next_destination(self, skip_current_view: bool = False) -> Destination:
         """
         Where the flow goes once the user moves on from this change output.
+        skip_current_view leaves this View out of the history, so that BACK from the next
+        screen does not return to it.
         """
         psbt_parser: PSBTParser = self.controller.psbt_parser
         if self.change_address_num < psbt_parser.num_change_outputs - 1:
-            return Destination(PSBTChangeDetailsView, view_args={"change_address_num": self.change_address_num + 1})
+            return Destination(PSBTChangeDetailsView, view_args={"change_address_num": self.change_address_num + 1}, skip_current_view=skip_current_view)
 
         elif psbt_parser.num_op_returns > 0:
-            return Destination(PSBTOpReturnView)
+            return Destination(PSBTOpReturnView, skip_current_view=skip_current_view)
 
         else:
             # There's no more change to verify. Move on to sign the PSBT.
-            return Destination(PSBTFinalizeView)
+            return Destination(PSBTFinalizeView, skip_current_view=skip_current_view)
 
 
 
@@ -508,15 +510,14 @@ class PSBTChangeDetailsView(BasePSBTChangeView):
         else:
             title = _("Self-Transfer")
 
-        is_change_addr_verified = False
-        is_unverified_change = False
+        render_change_as = PSBTChangeDetailsScreen.RENDER_CHANGE_AS__UNDECORATED
         if psbt_parser.is_multisig:
             # Multisig change is verified against the user's descriptor, which arrives
             # mid-flow. Every change output is checked as soon as the descriptor
             # arrives. So once a verified descriptor is recorded, this output has already
             # passed.
             if psbt_parser.verified_multisig_descriptor is not None:
-                is_change_addr_verified = True
+                render_change_as = PSBTChangeDetailsScreen.RENDER_CHANGE_AS__VERIFIED
                 button_data = [self.NEXT]
 
             else:
@@ -532,7 +533,9 @@ class PSBTChangeDetailsView(BasePSBTChangeView):
                 button_data = [verify_multisig, self.SKIP_VERIFICATION]
 
                 if not psbt_parser.are_cosigners_resolved:
-                    is_unverified_change = True
+                    # Our key is one of this output's keys, but the other keys could
+                    # belong to anyone. So we mark the address as unverified.
+                    render_change_as = PSBTChangeDetailsScreen.RENDER_CHANGE_AS__WARNING
                     if is_change_derivation_path:
                         # TRANSLATOR_NOTE: The amount you're receiving back from the transaction, not yet verified as going to your wallet
                         title = _("Unverified Change")
@@ -542,7 +545,7 @@ class PSBTChangeDetailsView(BasePSBTChangeView):
         else:
             # The PSBTParser already proves that single sig change outputs are owned by
             # this seed.
-            is_change_addr_verified = True
+            render_change_as = PSBTChangeDetailsScreen.RENDER_CHANGE_AS__VERIFIED
             button_data = [self.NEXT]
 
         selected_menu_num = self.run_screen(
@@ -556,8 +559,7 @@ class PSBTChangeDetailsView(BasePSBTChangeView):
             derivation_path=bip32.path_to_str(verified_derivation_path),
             is_change_derivation_path=is_change_derivation_path,
             derivation_path_addr_index=derivation_path_addr_index,
-            is_change_addr_verified=is_change_addr_verified,
-            is_unverified_change=is_unverified_change,
+            render_change_as=render_change_as,
             is_address_index_beyond_window=change_data["address_index_beyond_window"],
         )
 
@@ -616,7 +618,9 @@ class PSBTUnverifiedChangeWarningView(BasePSBTChangeView):
             return Destination(BackStackView)
 
         elif button_data[selected_menu_num] == self.PROCEED_ANYWAY:
-            return self.get_next_destination()
+            # The user has accepted the risk. BACK from the next screen returns to the
+            # change screen, not to this warning.
+            return self.get_next_destination(skip_current_view=True)
 
 
 

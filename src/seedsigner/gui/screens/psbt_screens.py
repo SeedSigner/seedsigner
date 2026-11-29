@@ -704,6 +704,11 @@ class PSBTAddressDetailsScreen(ButtonListScreen):
 
 @dataclass
 class PSBTChangeDetailsScreen(ButtonListScreen):
+    # How the screen marks the change address
+    RENDER_CHANGE_AS__UNDECORATED = 0
+    RENDER_CHANGE_AS__WARNING = 1
+    RENDER_CHANGE_AS__VERIFIED = 2
+
     amount: int = 0
     address: str = None
     is_multisig: bool = False
@@ -711,8 +716,7 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
     derivation_path: str = None
     is_change_derivation_path: bool = True
     derivation_path_addr_index: int = 0
-    is_change_addr_verified: bool = False
-    is_unverified_change: bool = False
+    render_change_as: int = RENDER_CHANGE_AS__UNDECORATED
     is_address_index_beyond_window: bool = False
 
     def __post_init__(self):
@@ -741,10 +745,9 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
         value_text = f"{addr_type} {index_num_symbol}{self.derivation_path_addr_index}"
         index_font_color = GUIConstants.LABEL_FONT_COLOR
         address_font_color = GUIConstants.ACCENT_COLOR
-        if self.is_unverified_change:
-            # Question the address until it's verified as the user's own. The index line
-            # takes the warning color and the address fades to gray, so that the warning
-            # stands out.
+        if self.render_change_as == self.RENDER_CHANGE_AS__WARNING:
+            # Add "(?)" to the index line and give it the warning color. The address
+            # fades to gray, so that the warning stands out.
             value_text += " (?)"
             index_font_color = GUIConstants.DIRE_WARNING_COLOR
             address_font_color = GUIConstants.LABEL_FONT_COLOR
@@ -767,7 +770,7 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
 
         # Each status line below the address is an icon and a short message
         status_lines = []
-        if self.is_change_addr_verified:
+        if self.render_change_as == self.RENDER_CHANGE_AS__VERIFIED:
             status_lines.append(dict(
                 icon_name=SeedSignerIconConstants.SUCCESS,
                 icon_color=GUIConstants.SUCCESS_COLOR,

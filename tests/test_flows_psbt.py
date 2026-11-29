@@ -1100,7 +1100,8 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
         """
         The psbt omits its global xpubs, so its change is unverified. Skipping
         verification should lead to the unverified change warning. Its back button should
-        return to the change screen. Proceeding should continue on to signing.
+        return to the change screen. Proceeding should continue on to signing. BACK from
+        the signing screen should return to the change screen, not to the warning.
         """
         psbt = self._multisig_psbt_with_change()
         psbt.xpubs.clear()
@@ -1114,7 +1115,8 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
             FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, screen_return_value=RET_CODE__BACK_BUTTON),
             FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
             FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, button_data_selection=psbt_views.PSBTUnverifiedChangeWarningView.PROCEED_ANYWAY),
-            FlowStep(psbt_views.PSBTFinalizeView),
+            FlowStep(psbt_views.PSBTFinalizeView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTChangeDetailsView),
         ])
 
 
