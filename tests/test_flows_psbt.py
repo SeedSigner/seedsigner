@@ -1085,7 +1085,7 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
             FlowStep(psbt_views.PSBTWarningView, button_data_selection=psbt_views.PSBTWarningView.CONTINUE),
             FlowStep(psbt_views.PSBTWarningView, is_redirect=True),
             FlowStep(psbt_views.PSBTMathView),
-            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG_ADDR),
             FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
             FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NATIVE_SEGWIT_DESCRIPTOR)),
             FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
@@ -1094,6 +1094,59 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
         ])
 
         assert self.controller.psbt_parser is None
+
+
+    def test_skipping_unverified_change_warns_before_signing(self):
+        """
+        The psbt omits its global xpubs, so its change is unverified. Skipping
+        verification should lead to the unverified change warning. Its back button should
+        return to the change screen. Proceeding should continue on to signing. BACK from
+        the signing screen should return to the change screen, not to the warning.
+        """
+        psbt = self._multisig_psbt_with_change()
+        psbt.xpubs.clear()
+        self._load_psbt_for_signing(psbt)
+
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, button_data_selection=psbt_views.PSBTUnverifiedChangeWarningView.PROCEED_ANYWAY),
+            FlowStep(psbt_views.PSBTFinalizeView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTChangeDetailsView),
+        ])
+
+
+    def test_proceeding_past_unverified_change_shows_the_next_change_output(self):
+        """
+        The psbt sends a self-transfer and then change back to the wallet. It omits its
+        global xpubs, so the self-transfer and the change are both unverified. Proceeding
+        past the warning for the self-transfer should lead to the change screen, not
+        straight to signing.
+        """
+        psbt = PSBT.parse(a2b_base64(PSBTTestData.MULTISIG_NATIVE_SEGWIT_1_INPUT))
+        psbt.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_SELF_TRANSFER, 10_000))
+        psbt.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_CHANGE, 10_000))
+        psbt.xpubs.clear()
+        self._load_psbt_for_signing(psbt)
+
+        # The self-transfer counts toward what is being sent, so its fee warning comes
+        # first
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTWarningView, button_data_selection=psbt_views.PSBTWarningView.CONTINUE),
+            FlowStep(psbt_views.PSBTWarningView, is_redirect=True),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, button_data_selection=psbt_views.PSBTUnverifiedChangeWarningView.PROCEED_ANYWAY),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTUnverifiedChangeWarningView, button_data_selection=psbt_views.PSBTUnverifiedChangeWarningView.PROCEED_ANYWAY),
+            FlowStep(psbt_views.PSBTFinalizeView),
+        ])
 
 
     def test_backing_out_of_the_descriptor_screen_drops_its_verification(self):
@@ -1182,3 +1235,35 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
         ])
 
         assert self.controller.multisig_wallet_descriptor is None
+
+
+    def test_change_and_self_transfer_screens_leave_the_verify_buttons_unchanged(self):
+        """
+        The psbt sends a self-transfer and then change back to the wallet. The user skips
+        verification on the self-transfer screen and then on the change screen. Afterward
+        the View's verify buttons should still have different labels, so the self-transfer
+        screen's label can't carry over to the change screen.
+        """
+        psbt = PSBT.parse(a2b_base64(PSBTTestData.MULTISIG_NATIVE_SEGWIT_1_INPUT))
+        psbt.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_SELF_TRANSFER, 10_000))
+        psbt.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_CHANGE, 10_000))
+        self._load_psbt_for_signing(psbt)
+
+        # The self-transfer counts toward what is being sent, so its fee warning comes
+        # first
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTWarningView, button_data_selection=psbt_views.PSBTWarningView.CONTINUE),
+            FlowStep(psbt_views.PSBTWarningView, is_redirect=True),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTFinalizeView),
+        ])
+
+        # The verify buttons are class attributes, shared by every test in the run. So an
+        # earlier test may already have relabeled one by the time this test starts.
+        # Checking that the verify buttons still have different labels doesn't depend on
+        # which test runs first.
+        assert psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG.button_label != psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG_ADDR.button_label

@@ -704,6 +704,11 @@ class PSBTAddressDetailsScreen(ButtonListScreen):
 
 @dataclass
 class PSBTChangeDetailsScreen(ButtonListScreen):
+    # How the screen marks the change address
+    RENDER_CHANGE_AS__UNDECORATED = 0
+    RENDER_CHANGE_AS__WARNING = 1
+    RENDER_CHANGE_AS__VERIFIED = 2
+
     amount: int = 0
     address: str = None
     is_multisig: bool = False
@@ -711,7 +716,7 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
     derivation_path: str = None
     is_change_derivation_path: bool = True
     derivation_path_addr_index: int = 0
-    is_change_addr_verified: bool = False
+    render_change_as: int = RENDER_CHANGE_AS__UNDECORATED
     is_address_index_beyond_window: bool = False
 
     def __post_init__(self):
@@ -738,9 +743,18 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
         # note: NOT marking this for translation, hoping that the var ordering will not
         # need to change in other languages.
         value_text = f"{addr_type} {index_num_symbol}{self.derivation_path_addr_index}"
+        index_font_color = GUIConstants.LABEL_FONT_COLOR
+        address_font_color = GUIConstants.ACCENT_COLOR
+        if self.render_change_as == self.RENDER_CHANGE_AS__WARNING:
+            # Add "(?)" to the index line and give it the warning color. The address
+            # fades to gray, so that the warning stands out.
+            value_text += " (?)"
+            index_font_color = GUIConstants.DIRE_WARNING_COLOR
+            address_font_color = GUIConstants.LABEL_FONT_COLOR
+
         self.components.append(TextArea(
             text=value_text,
-            font_color=GUIConstants.LABEL_FONT_COLOR,
+            font_color=index_font_color,
             font_size=GUIConstants.LABEL_FONT_SIZE,
             is_text_centered=True,
             screen_x=GUIConstants.EDGE_PADDING,
@@ -751,11 +765,12 @@ class PSBTChangeDetailsScreen(ButtonListScreen):
             screen_y=self.components[-1].screen_y + self.components[-1].height,
             address=self.address,
             max_lines=1,
+            font_accent_color=address_font_color,
         ))
 
         # Each status line below the address is an icon and a short message
         status_lines = []
-        if self.is_change_addr_verified:
+        if self.render_change_as == self.RENDER_CHANGE_AS__VERIFIED:
             status_lines.append(dict(
                 icon_name=SeedSignerIconConstants.SUCCESS,
                 icon_color=GUIConstants.SUCCESS_COLOR,
