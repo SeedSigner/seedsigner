@@ -6,7 +6,7 @@ RUN apt-get -qq update
 RUN apt-get -y -qq install zbar-tools git
 
 # uv, pinned by version and image digest
-COPY --from=ghcr.io/astral-sh/uv:0.12.13@sha256:b485bd65cc2cf1c9a93b3554012c9c3778cf7b1b5fd3d3096ce9e1226c97e1e6 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.10@sha256:a3ea1357342c1a4bf9a0c53a3deb1b55379aefa037338d8113d5771efa01774f /uv /uvx /bin/
 
 # Keep the venv outside the repository bind mount so it survives mounting the checkout.
 # Always use the image's interpreter; never download a managed CPython.
