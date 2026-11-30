@@ -225,6 +225,54 @@ def test_parse_certificate():
     assert fidelity_bonds.is_valid_certificate(certificate)
 
 
+CERT_PUBKEY = "0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c"
+
+
+@pytest.mark.parametrize(
+    "expiry, expected_height, expected_month, expected_long",
+    [
+        # The anchor's own period expires at the anchor block, mined 2026-11-27
+        (485, 977_760, (2026, 11), False),
+        # JoinMarket NG's default of 52 periods (about 2 years)
+        (537, 1_082_592, (2028, 11), False),
+        # The warning threshold is 104 periods past the anchor
+        (589, 1_187_424, (2030, 11), False),
+        (590, 1_189_440, (2030, 12), True),
+        (65535, 132_118_560, (4520, 4), True),
+        # Already expired by the anchor: shown as is, JoinMarket rejects it anyway
+        (375, 756_000, (2022, 9), False),
+    ],
+)
+def test_certificate_terms_mainnet(expiry, expected_height, expected_month, expected_long):
+    terms = fidelity_bonds.certificate_terms(
+        f"fidelity-bond-cert|{CERT_PUBKEY}|{expiry}", SettingsConstants.MAINNET
+    )
+    assert terms.short_pubkey == "0330d54f...2d91af3c"
+    assert terms.expiry_height == expected_height
+    assert terms.approx_expiry == expected_month
+    assert terms.is_long_validity is expected_long
+
+
+@pytest.mark.parametrize(
+    "network",
+    [SettingsConstants.TESTNET, SettingsConstants.SIGNET, SettingsConstants.REGTEST],
+)
+def test_certificate_terms_test_networks_show_height_only(network):
+    terms = fidelity_bonds.certificate_terms(
+        f"fidelity-bond-cert|{CERT_PUBKEY}|65535", network
+    )
+    assert terms.expiry_height == 132_118_560
+    assert terms.approx_expiry is None
+    assert terms.is_long_validity is False
+
+
+def test_certificate_terms_rejects_invalid_certificate():
+    with pytest.raises(ValueError):
+        fidelity_bonds.certificate_terms(
+            f"fidelity-bond-cert|{CERT_PUBKEY}|0375", SettingsConstants.MAINNET
+        )
+
+
 @pytest.mark.parametrize(
     "certificate",
     [

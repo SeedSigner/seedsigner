@@ -246,7 +246,7 @@ msgstr ""
 msgid "Privacy Leak!"
 msgstr ""
 
-#: src/seedsigner/gui/screens/screen.py
+#: src/seedsigner/gui/screens/screen.py src/seedsigner/views/seed_views.py
 msgid "I understand"
 msgstr ""
 
@@ -460,6 +460,34 @@ msgstr ""
 
 #: src/seedsigner/gui/screens/seed_screens.py
 msgid "Bond {year}-{month:02d}"
+msgstr ""
+
+#. A fidelity bond certificate lets a separate (hot) key advertise the bond
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "Bond Certificate"
+msgstr ""
+
+#. The public key that the certificate authorizes to advertise the fidelity
+#. bond
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "delegate key"
+msgstr ""
+
+#. When the fidelity bond certificate stops being valid; variable is an
+#. approximate year and month (e.g. "expires ~2028-11")
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "expires ~{}"
+msgstr ""
+
+#. When the fidelity bond certificate stops being valid
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "expires at"
+msgstr ""
+
+#. Block height at which the certificate stops being valid (e.g. "block
+#. 1,082,592")
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "block {}"
 msgstr ""
 
 #: src/seedsigner/gui/screens/settings_screens.py
@@ -901,7 +929,8 @@ msgstr ""
 msgid "Parsing PSBT..."
 msgstr ""
 
-#: src/seedsigner/views/psbt_views.py src/seedsigner/views/view.py
+#: src/seedsigner/views/psbt_views.py src/seedsigner/views/seed_views.py
+#: src/seedsigner/views/view.py
 msgid "Continue"
 msgstr ""
 
@@ -1660,6 +1689,17 @@ msgstr ""
 
 #: src/seedsigner/views/seed_views.py
 msgid "The fidelity bond signing request is not a canonical BIP 46 certificate."
+msgstr ""
+
+#. Warns that a fidelity bond certificate stays valid for an unusually long
+#. time
+#: src/seedsigner/views/seed_views.py
+msgid "Long validity"
+msgstr ""
+
+#. Variable is an approximate year and month (e.g. "2031-06")
+#: src/seedsigner/views/seed_views.py
+msgid "The delegate key can advertise your bond until ~{}."
 msgstr ""
 
 #: src/seedsigner/views/seed_views.py

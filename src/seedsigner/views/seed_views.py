@@ -2451,9 +2451,78 @@ class SeedSignMessageConfirmMessageView(View):
         # User clicked "Next"
         if self.page_num == len(self.controller.sign_message_data["paged_message"]) - 1:
             # We've reached the end of the paged message
+            if self.controller.sign_message_data["addr_format"]["is_fidelity_bond"]:
+                return Destination(SeedSignMessageFidelityBondCertificateView)
             return Destination(SeedSignMessageConfirmAddressView)
         else:
             return Destination(SeedSignMessageConfirmMessageView, view_args=dict(page_num=self.page_num + 1))
+
+
+
+class SeedSignMessageFidelityBondCertificateView(View):
+    """
+    Spells out what the raw certificate message delegates: the key that may
+    advertise the bond and when that permission ends. Read from the same message
+    that gets signed, so the summary cannot differ from it.
+    """
+    CONTINUE = ButtonOption("Continue")
+
+    def __init__(self):
+        from seedsigner.helpers import fidelity_bonds
+        super().__init__()
+        self.terms = fidelity_bonds.certificate_terms(
+            self.controller.sign_message_data["message"],
+            self.settings.get_value(SettingsConstants.SETTING__NETWORK),
+        )
+
+
+    def run(self):
+        approx_expiry = None
+        if self.terms.approx_expiry:
+            approx_expiry = "{:04d}-{:02d}".format(*self.terms.approx_expiry)
+
+        selected_menu_num = self.run_screen(
+            seed_screens.SeedFidelityBondCertificateScreen,
+            button_data=[self.CONTINUE],
+            short_pubkey=self.terms.short_pubkey,
+            expiry_height=self.terms.expiry_height,
+            approx_expiry=approx_expiry,
+        )
+
+        if selected_menu_num == RET_CODE__BACK_BUTTON:
+            return Destination(BackStackView)
+
+        if self.terms.is_long_validity:
+            return Destination(
+                SeedSignMessageFidelityBondLongValidityView,
+                view_args=dict(approx_expiry=approx_expiry),
+            )
+        return Destination(SeedSignMessageConfirmAddressView)
+
+
+
+class SeedSignMessageFidelityBondLongValidityView(View):
+    CONTINUE = ButtonOption("I understand")
+
+    def __init__(self, approx_expiry: str):
+        super().__init__()
+        self.approx_expiry = approx_expiry
+
+
+    def run(self):
+        selected_menu_num = self.run_screen(
+            WarningScreen,
+            # TRANSLATOR_NOTE: Warns that a fidelity bond certificate stays valid for an unusually long time
+            status_headline=_("Long validity"),
+            # TRANSLATOR_NOTE: Variable is an approximate year and month (e.g. "2031-06")
+            text=_("The delegate key can advertise your bond until ~{}.").format(self.approx_expiry),
+            button_data=[self.CONTINUE],
+        )
+
+        if selected_menu_num == RET_CODE__BACK_BUTTON:
+            return Destination(BackStackView)
+
+        return Destination(SeedSignMessageConfirmAddressView)
 
 
 

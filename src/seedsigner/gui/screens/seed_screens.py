@@ -1707,3 +1707,49 @@ class SeedFidelityBondAddressScreen(ButtonListScreen):
             screen_x=GUIConstants.EDGE_PADDING,
             screen_y=derivation_path_display.screen_y + derivation_path_display.height + GUIConstants.COMPONENT_PADDING,
         ))
+
+
+
+@dataclass
+class SeedFidelityBondCertificateScreen(ButtonListScreen):
+    """
+    Summarizes what signing a fidelity bond certificate delegates: which key may
+    advertise the bond, and until when.
+    """
+    short_pubkey: str = None
+    expiry_height: int = None
+    approx_expiry: str = None
+
+    def __post_init__(self):
+        # TRANSLATOR_NOTE: A fidelity bond certificate lets a separate (hot) key advertise the bond
+        self.title = _("Bond Certificate")
+        self.is_bottom_list = True
+        self.is_button_text_centered = True
+        super().__post_init__()
+
+        self.components.append(IconTextLine(
+            icon_name=SeedSignerIconConstants.SIGN,
+            icon_color=GUIConstants.INFO_COLOR,
+            # TRANSLATOR_NOTE: The public key that the certificate authorizes to advertise the fidelity bond
+            label_text=_("delegate key"),
+            value_text=self.short_pubkey,
+            font_name=GUIConstants.FIXED_WIDTH_FONT_NAME,
+            is_text_centered=True,
+            screen_y=self.top_nav.height + GUIConstants.COMPONENT_PADDING,
+        ))
+
+        if self.approx_expiry:
+            # TRANSLATOR_NOTE: When the fidelity bond certificate stops being valid; variable is an approximate year and month (e.g. "expires ~2028-11")
+            expiry_label = _("expires ~{}").format(self.approx_expiry)
+        else:
+            # TRANSLATOR_NOTE: When the fidelity bond certificate stops being valid
+            expiry_label = _("expires at")
+        self.components.append(IconTextLine(
+            icon_name=SeedSignerIconConstants.INFO,
+            icon_color=GUIConstants.INFO_COLOR,
+            label_text=expiry_label,
+            # TRANSLATOR_NOTE: Block height at which the certificate stops being valid (e.g. "block 1,082,592")
+            value_text=_("block {}").format(f"{self.expiry_height:,}"),
+            is_text_centered=True,
+            screen_y=self.components[-1].screen_y + self.components[-1].height + int(1.5*GUIConstants.COMPONENT_PADDING),
+        ))

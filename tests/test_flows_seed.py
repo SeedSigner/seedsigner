@@ -860,9 +860,100 @@ class TestMessageSigningFlows(FlowTest):
             FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
             FlowStep(seed_views.SeedOptionsView, is_redirect=True),
             FlowStep(seed_views.SeedSignMessageConfirmMessageView, before_run=self.verify_fidelity_bond_certificate_page, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondCertificateView, screen_return_value=0),
             FlowStep(seed_views.SeedSignMessageConfirmAddressView, before_run=verify_bond_address, screen_return_value=0),
             FlowStep(seed_views.SeedSignMessageSignedMessageQRView, before_run=verify_signature, screen_return_value=0),
             FlowStep(MainMenuView),
+        ])
+
+
+    def test_fidelity_bond_certificate_review_shows_delegation_terms(self):
+        """
+        The certificate review must show the delegate key and expiry read from the
+        message being signed, and BACK must return to the raw message.
+        """
+        self.settings.set_value(SettingsConstants.SETTING__MESSAGE_SIGNING, SettingsConstants.OPTION__ENABLED)
+
+        def verify_terms(view):
+            assert view.terms.short_pubkey == "0330d54f...2d91af3c"
+            assert view.terms.expiry_height == 375 * 2016
+            assert view.terms.is_long_validity is False
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=self.load_fidelity_bond_certificate_into_decoder),
+            FlowStep(seed_views.SeedSignMessageStartView, is_redirect=True),
+            FlowStep(seed_views.SeedSelectSeedView, button_data_selection=seed_views.SeedSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanView, before_run=self.load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(seed_views.SeedSignMessageConfirmMessageView, before_run=self.inject_mesage_as_paged_message, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondCertificateView, before_run=verify_terms, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(seed_views.SeedSignMessageConfirmMessageView, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondCertificateView, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageConfirmAddressView),
+        ])
+
+
+    def test_long_validity_fidelity_bond_certificate_warns_before_signing(self):
+        """
+        A certificate valid for more than CERT_LONG_VALIDITY_PERIODS past the firmware's
+        anchor block gets an extra warning, and can still be signed after it.
+        """
+        self.settings.set_value(SettingsConstants.SETTING__MESSAGE_SIGNING, SettingsConstants.OPTION__ENABLED)
+        long_certificate = self.FIDELITY_BOND_CERTIFICATE.rsplit("|", 1)[0] + "|65535"
+
+        def load_long_certificate_into_decoder(view: View):
+            self.load_signmessage_into_decoder(view, self.FIDELITY_BOND_DERIVATION_PATH, long_certificate)
+
+        def verify_warning(view):
+            assert view.approx_expiry == "4520-04"
+
+        def verify_signed(view):
+            assert self.controller.sign_message_data["message"] == long_certificate
+            assert view.signed_message
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_long_certificate_into_decoder),
+            FlowStep(seed_views.SeedSignMessageStartView, is_redirect=True),
+            FlowStep(seed_views.SeedSelectSeedView, button_data_selection=seed_views.SeedSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanView, before_run=self.load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(seed_views.SeedSignMessageConfirmMessageView, before_run=self.inject_mesage_as_paged_message, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondCertificateView, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondLongValidityView, before_run=verify_warning, button_data_selection=seed_views.SeedSignMessageFidelityBondLongValidityView.CONTINUE),
+            FlowStep(seed_views.SeedSignMessageConfirmAddressView, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageSignedMessageQRView, before_run=verify_signed, screen_return_value=0),
+            FlowStep(MainMenuView),
+        ])
+
+
+    def test_signet_fidelity_bond_certificate_skips_long_validity_warning(self):
+        """Test-network heights say nothing about time, so no date and no warning."""
+        self.settings.set_value(SettingsConstants.SETTING__MESSAGE_SIGNING, SettingsConstants.OPTION__ENABLED)
+        self.settings.set_value(SettingsConstants.SETTING__NETWORK, SettingsConstants.SIGNET)
+        long_certificate = self.FIDELITY_BOND_CERTIFICATE.rsplit("|", 1)[0] + "|65535"
+
+        def load_signet_certificate_into_decoder(view: View):
+            self.load_signmessage_into_decoder(view, "m/84h/1h/0h/2/0", long_certificate)
+
+        def verify_terms(view):
+            assert view.terms.approx_expiry is None
+            assert view.terms.is_long_validity is False
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_signet_certificate_into_decoder),
+            FlowStep(seed_views.SeedSignMessageStartView, is_redirect=True),
+            FlowStep(seed_views.SeedSelectSeedView, button_data_selection=seed_views.SeedSelectSeedView.SCAN_SEED),
+            FlowStep(scan_views.ScanView, before_run=self.load_seed_into_decoder),
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.FINALIZE),
+            FlowStep(seed_views.SeedOptionsView, is_redirect=True),
+            FlowStep(seed_views.SeedSignMessageConfirmMessageView, before_run=self.inject_mesage_as_paged_message, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageFidelityBondCertificateView, before_run=verify_terms, screen_return_value=0),
+            FlowStep(seed_views.SeedSignMessageConfirmAddressView),
         ])
 
 

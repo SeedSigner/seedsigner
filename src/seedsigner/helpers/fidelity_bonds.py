@@ -17,6 +17,19 @@ MIN_YEAR = 2020
 MAX_YEAR = 2099
 _MONTH_DAYS = (31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
+# A certificate expiry counts 2016-block retarget periods (JoinMarket's
+# cert_expiry); it ends at block expiry * 2016.
+CERT_PERIOD_BLOCKS = 2016
+# The device clock cannot be trusted, so expiry dates are estimated from a known
+# mainnet block: 977760, the first block of period 485, mined 2026-11-27. The chain
+# is always past it, so an outdated anchor only overstates how long a certificate
+# lasts and makes the long-validity warning fire sooner, never later.
+_MAINNET_ANCHOR_HEIGHT = 977_760
+_MAINNET_ANCHOR_TIMESTAMP = 1_795_756_640
+_TARGET_BLOCK_SECONDS = 600
+# JoinMarket NG defaults to 52 periods (about 2 years); warn beyond twice that.
+CERT_LONG_VALIDITY_PERIODS = 104
+
 
 @dataclass(frozen=True)
 class FidelityBondPath:
@@ -36,6 +49,18 @@ class FidelityBondCertificate:
     pubkey: ec.PublicKey
     pubkey_hex: str
     expiry: int
+
+
+@dataclass(frozen=True)
+class CertificateTerms:
+    """What signing a certificate delegates, in the form the review screen shows."""
+
+    short_pubkey: str
+    expiry_height: int
+    # Mainnet only: the estimated (year, month) the certificate expires
+    approx_expiry: tuple[int, int] | None
+    # Mainnet only: valid for more than CERT_LONG_VALIDITY_PERIODS past the anchor
+    is_long_validity: bool
 
 
 def _is_leap_year(year: int) -> bool:
@@ -294,6 +319,32 @@ def parse_certificate(certificate: str) -> FidelityBondCertificate:
         raise ValueError("certificate pubkey must be lowercase compressed hex")
     pubkey, _ = _compressed_pubkey(bytes.fromhex(pubkey_hex))
     return FidelityBondCertificate(pubkey=pubkey, pubkey_hex=pubkey_hex, expiry=expiry)
+
+
+def certificate_terms(certificate: str, network: str) -> CertificateTerms:
+    """Summarize the delegate key and expiry of a strict BIP 46 certificate.
+
+    Dates and the long-validity flag are mainnet only: other networks' block
+    heights say nothing about wall-clock time.
+    """
+    parsed = parse_certificate(certificate)
+    expiry_height = parsed.expiry * CERT_PERIOD_BLOCKS
+    approx_expiry = None
+    is_long_validity = False
+    if network == SettingsConstants.MAINNET:
+        timestamp = _MAINNET_ANCHOR_TIMESTAMP + (
+            expiry_height - _MAINNET_ANCHOR_HEIGHT
+        ) * _TARGET_BLOCK_SECONDS
+        expiry_date = datetime.fromtimestamp(timestamp, timezone.utc)
+        approx_expiry = (expiry_date.year, expiry_date.month)
+        anchor_period = _MAINNET_ANCHOR_HEIGHT // CERT_PERIOD_BLOCKS
+        is_long_validity = parsed.expiry > anchor_period + CERT_LONG_VALIDITY_PERIODS
+    return CertificateTerms(
+        short_pubkey=f"{parsed.pubkey_hex[:8]}...{parsed.pubkey_hex[-8:]}",
+        expiry_height=expiry_height,
+        approx_expiry=approx_expiry,
+        is_long_validity=is_long_validity,
+    )
 
 
 def is_valid_certificate(certificate: str) -> bool:
