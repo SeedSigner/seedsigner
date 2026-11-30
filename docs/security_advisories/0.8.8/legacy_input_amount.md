@@ -17,7 +17,7 @@ Every case needs a malicious coordinator and the user's approval on SeedSigner.
 
 | Versions | Release dates | What SeedSigner does | Severity |
 |---|---|---|---|
-| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Takes a legacy input's amount from the psbt without checking it, shows the fee that amount implies, and signs. An "Unsupported Script Type!" warning appears along the way, but it asks the user to verify their change addresses, not the fee | Medium |
+| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Takes a legacy input's amount from the psbt without checking it, shows the fee that amount implies, and signs. When every input is legacy, an "Unsupported Script Type!" warning appears along the way, but it asks the user to verify their change addresses, not the fee | Medium |
 | 0.8.0 to 0.8.7 | Aug 2024 to Jul 2026 | Takes a legacy input's amount from the psbt without checking it, shows the fee that amount implies, and signs | Medium |
 
 ## Severity
