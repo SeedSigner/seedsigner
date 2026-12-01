@@ -613,6 +613,12 @@ class TestMessageSigningFlows(FlowTest):
         self.load_signmessage_into_decoder(view, self.CUSTOM_DERIVATION_PATH, self.SHORT_MESSAGE)
 
 
+    def load_finalized_seed(self):
+        seed = Seed(mnemonic="blush twice taste dawn feed second opinion lazy thumb play neglect impact".split())
+        self.controller.storage.set_pending_seed(seed)
+        self.controller.storage.finalize_pending_seed()
+
+
     def inject_mesage_as_paged_message(self, view: View):
         # Because the Screen won't actually run, we have to do the Screen's work here
         from seedsigner.gui.components import reflow_text_into_pages, GUIConstants
@@ -825,3 +831,41 @@ class TestMessageSigningFlows(FlowTest):
         expect_unsupported_derivation(self.load_custom_derivation_into_decoder)
 
 
+    def test_sign_message_data_cleared_on_return_to_main_menu(self):
+        """
+        Should clear `Controller.sign_message_data` when an unfinished Sign Message flow
+        returns to MainMenuView.
+
+        * The user selects Sign Message from a loaded seed's options, which stores the
+          seed in `sign_message_data`. The user then leaves the scanner without scanning
+          anything.
+        * The user scans a `signmessage` QR, which stores the message in
+          `sign_message_data`. The user then declines to sign by backing out of
+          SeedSelectSeedView and leaving the scanner.
+        """
+        # Ensure message signing is enabled
+        self.settings.set_value(SettingsConstants.SETTING__MESSAGE_SIGNING, SettingsConstants.OPTION__ENABLED)
+        self.load_finalized_seed()
+
+        # Scenario 1: Select Sign Message from the seed, then leave the scanner
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SEEDS),
+            FlowStep(seed_views.SeedsMenuView, screen_return_value=0),
+            FlowStep(seed_views.SeedOptionsView, button_data_selection=seed_views.SeedOptionsView.SIGN_MESSAGE),
+            FlowStep(scan_views.ScanView),  # nothing is scanned; the user leaves the scanner
+            FlowStep(MainMenuView),
+        ])
+
+        assert self.controller.sign_message_data is None
+
+        # Scenario 2: Scan the message, back out of seed selection, then leave the scanner
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=self.load_short_message_into_decoder),  # simulate read message QR; ret val is ignored
+            FlowStep(seed_views.SeedSignMessageStartView, is_redirect=True),
+            FlowStep(seed_views.SeedSelectSeedView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(scan_views.ScanView),  # back returns to the scanner; the user leaves it
+            FlowStep(MainMenuView),
+        ])
+
+        assert self.controller.sign_message_data is None
