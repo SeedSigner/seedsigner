@@ -379,3 +379,22 @@ class TestToolsImageEntropyFlows(FlowTest):
             FlowStep(tools_views.ToolsImageEntropyLivePreviewView, screen_return_value=[Mock()] * ToolsImageEntropyLivePreviewScreen.PREVIEW_POOL_SIZE),
             FlowStep(tools_views.ToolsImageEntropyFinalImageView),
         ])
+
+
+    def test__image_entropy__images_cleared_on_return_to_main_menu(self):
+        """
+        Returning to MainMenuView clears the preview frames and the final image that an
+        image entropy flow stores on the Controller.
+        """
+        from unittest.mock import Mock
+
+        # Stand-ins for the images; the reset doesn't look at what the attributes hold.
+        self.controller.image_entropy_preview_frames = [Mock()]
+        self.controller.image_entropy_final_image = Mock()
+
+        self.run_sequence([
+            FlowStep(MainMenuView),
+        ])
+
+        assert self.controller.image_entropy_preview_frames is None
+        assert self.controller.image_entropy_final_image is None
