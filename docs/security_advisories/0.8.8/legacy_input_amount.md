@@ -1,4 +1,4 @@
-# A legacy input can understate its amount and hide the real fee
+# A legacy input could understate its amount and hide the real fee
 
 - **Affected versions:** 0.5.0 (Apr 2022) through 0.8.7 (Jul 2026)
 - **Fixed in:** [0.8.8](https://github.com/SeedSigner/seedsigner/releases/tag/0.8.8) ([#995](https://github.com/SeedSigner/seedsigner/pull/995))
@@ -7,18 +7,18 @@
 
 ## Impact
 
-A malicious or compromised coordinator (the wallet software that builds the transaction) can understate the amount of a legacy (non-segwit) input. SeedSigner before v0.8.8 then shows a small fee for a transaction that actually pays a much larger one. The user loses the difference to miners.
+A malicious or compromised coordinator (the wallet software that builds the transaction) could understate the amount of a legacy (non-segwit) input. SeedSigner before v0.8.8 then showed a small fee for a transaction that actually paid a much larger one. The user lost the difference to miners.
 
-The fee is the total of the inputs minus the total of the outputs. Before v0.8.8, SeedSigner took each input's amount from the psbt without checking it. For a legacy input, the psbt carries the whole previous transaction. SeedSigner did not check that transaction against the transaction ID the input refers to. A legacy signature does not commit to the input's amount, so the signed transaction is valid whatever amount the psbt stated. One signing session is enough.
+The fee is the total of the inputs minus the total of the outputs. Before v0.8.8, SeedSigner took each input's amount from the psbt without checking it. For a legacy input, the psbt carries the whole previous transaction. SeedSigner did not check that transaction against the transaction ID the input refers to. A legacy signature does not commit to the input's amount, so the signed transaction is valid whatever amount the psbt stated. One signing session was enough.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner.
+Every case needed a malicious coordinator and the user's approval on SeedSigner.
 
 ## Affected versions
 
-| Versions | Release dates | What SeedSigner does | Severity |
+| Versions | Release dates | What SeedSigner did | Severity |
 |---|---|---|---|
-| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Takes a legacy input's amount from the psbt without checking it, shows the fee that amount implies, and signs. When every input is legacy, an "Unsupported Script Type!" warning appears along the way, but it asks the user to verify their change addresses, not the fee | Medium |
-| 0.8.0 to 0.8.7 | Aug 2024 to Jul 2026 | Takes a legacy input's amount from the psbt without checking it, shows the fee that amount implies, and signs | Medium |
+| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Took a legacy input's amount from the psbt without checking it, showed the fee that amount implied, and signed. When every input was legacy, an "Unsupported Script Type!" warning appeared along the way, but it asked the user to verify their change addresses, not the fee | Medium |
+| 0.8.0 to 0.8.7 | Aug 2024 to Jul 2026 | Took a legacy input's amount from the psbt without checking it, showed the fee that amount implied, and signed | Medium |
 
 ## Severity
 

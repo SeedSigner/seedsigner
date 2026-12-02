@@ -1,4 +1,4 @@
-# Multisig change with its keys out of sorted order is shown as change
+# Multisig change with its keys out of sorted order was shown as change
 
 - **Affected versions:** 0.5.0 (Apr 2022) through 0.8.7 (Jul 2026)
 - **Fixed in:** [0.8.8](https://github.com/SeedSigner/seedsigner/releases/tag/0.8.8) ([#1087](https://github.com/SeedSigner/seedsigner/pull/1087))
@@ -7,27 +7,27 @@
 
 ## Impact
 
-A malicious or compromised coordinator (the wallet software that builds the transaction) can send a multisig transaction's change to a script built from the wallet's own keys, but with the keys in an order the wallet never uses. SeedSigner before v0.8.8 shows it as the user's change.
+A malicious or compromised coordinator (the wallet software that builds the transaction) could send a multisig transaction's change to a script built from the wallet's own keys, but with the keys in an order the wallet never uses. SeedSigner before v0.8.8 showed it as the user's change.
 
 Nearly every multisig wallet sorts its keys at every address, following BIP-67. Its descriptor says so with `sortedmulti()`. The same keys in a different order give a different address, which the wallet never derives.
 
 The funds are not stolen, since only the wallet's keys can spend them. But the user's wallet never shows them. Getting them back means learning the key order from whoever chose it.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner.
+Every case needed a malicious coordinator and the user's approval on SeedSigner.
 
 ## Affected versions
 
-| Versions | Release dates | What SeedSigner does | Severity |
+| Versions | Release dates | What SeedSigner did | Severity |
 |---|---|---|---|
-| 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Shows the output as change. The known-good descriptor flags it as suspicious, but a forged `multi()` descriptor that lists the wallet's real xpubs in the attacker's order marks it "Address verified!" | Medium |
+| 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Showed the output as change. The known-good descriptor flagged it as suspicious, but a forged `multi()` descriptor that lists the wallet's real xpubs in the attacker's order marked it "Address verified!" | Medium |
 
 The known-good descriptor is the one made when the wallet was set up and kept with each of its keys.
 
-Legacy (p2sh) multisig wallets are affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 show every output of a legacy multisig transaction as a payment, the wallet's own change included.
+Legacy (p2sh) multisig wallets were affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 showed every output of a legacy multisig transaction as a payment, the wallet's own change included.
 
 ## Severity
 
-The CVSS v4.0 base score is 5.6 (Medium). We rate it Medium as well, since the project's long-standing advice to verify change with the known-good descriptor catches it.
+The CVSS v4.0 base score is 5.6 (Medium). We rate it Medium as well, since the project's long-standing advice to verify change with the known-good descriptor caught it.
 
 The impact is scored as ransom: Low integrity impact and High availability impact. The other metrics are the same for every v0.8.8 advisory: see [how these were scored](README.md#how-these-were-scored).
 

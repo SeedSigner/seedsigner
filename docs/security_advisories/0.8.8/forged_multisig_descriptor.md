@@ -1,4 +1,4 @@
-# A forged multisig descriptor can mark an attacker's change as verified
+# A forged multisig descriptor could mark an attacker's change as verified
 
 - **Affected versions:** 0.5.0 (Apr 2022) through 0.8.7 (Jul 2026)
 - **Fixed in:** [0.8.8](https://github.com/SeedSigner/seedsigner/releases/tag/0.8.8) ([#1087](https://github.com/SeedSigner/seedsigner/pull/1087))
@@ -7,25 +7,25 @@
 
 ## Impact
 
-A malicious or compromised coordinator (the wallet software that builds the transaction) can send a multisig transaction's change to a script that holds the user's key plus keys the attacker controls. It then presents a forged descriptor for the user to verify the change with. SeedSigner before v0.8.8 accepts any descriptor the user scans, so the forged one marks the attacker's output "Address verified!". The attacker's keys can then spend the output without the user.
+A malicious or compromised coordinator (the wallet software that builds the transaction) could send a multisig transaction's change to a script that holds the user's key plus keys the attacker controls. It then presented a forged descriptor for the user to verify the change with. SeedSigner before v0.8.8 accepted any descriptor the user scanned, so the forged one marked the attacker's output "Address verified!". The attacker's keys could then spend the output without the user.
 
 The forged descriptor lists the user's real xpub, with the attacker's xpubs under the real cosigners' fingerprints. So it shows the same fingerprints and m-of-n as the wallet's own descriptor.
 
-The project has long advised verifying change with the known-good descriptor, not the copy the coordinator displays. The known-good descriptor is the one made when the wallet was set up and kept with each of its keys. It flags this output as suspicious.
+The project has long advised verifying change with the known-good descriptor, not the copy the coordinator displays. The known-good descriptor is the one made when the wallet was set up and kept with each of its keys. It flagged this output as suspicious.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner. The theft also needs the wallet's other signatures. If the other signers are SeedSigners before v0.8.8, they also show the attacker's output as change. When the coordinator holds one of the wallet's keys itself, such as a phone key, it can supply the other signature. SeedSigner is then the only device that shows the transaction.
+Every case needed a malicious coordinator and the user's approval on SeedSigner. The theft also needed the wallet's other signatures. If the other signers were SeedSigners before v0.8.8, they also showed the attacker's output as change. When the coordinator held one of the wallet's keys itself, such as a phone key, it could supply the other signature. SeedSigner was then the only device that showed the transaction.
 
 ## Affected versions
 
-| Versions | Release dates | What SeedSigner does | Severity |
+| Versions | Release dates | What SeedSigner did | Severity |
 |---|---|---|---|
-| 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Shows the output as change. The known-good descriptor flags it as suspicious, but the forged descriptor marks it "Address verified!" | Medium |
+| 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Showed the output as change. The known-good descriptor flagged it as suspicious, but the forged descriptor marked it "Address verified!" | Medium |
 
-Legacy (p2sh) multisig wallets are affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 show every output of a legacy multisig transaction as a payment, the wallet's own change included.
+Legacy (p2sh) multisig wallets were affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 showed every output of a legacy multisig transaction as a payment, the wallet's own change included.
 
 ## Severity
 
-The CVSS v4.0 base score is 5.6 (Medium). We rate it Medium as well, since the project's long-standing advice to verify change with the known-good descriptor catches it.
+The CVSS v4.0 base score is 5.6 (Medium). We rate it Medium as well, since the project's long-standing advice to verify change with the known-good descriptor caught it.
 
 The impact is scored as theft: High integrity impact. The other metrics are the same for every v0.8.8 advisory: see [how these were scored](README.md#how-these-were-scored).
 

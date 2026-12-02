@@ -1,4 +1,4 @@
-# Sats burned by an OP_RETURN output appear on no screen
+# Sats burned by an OP_RETURN output appeared on no screen
 
 - **Affected versions:** 0.8.0 (Aug 2024) through 0.8.7 (Jul 2026)
 - **Fixed in:** [0.8.8](https://github.com/SeedSigner/seedsigner/releases/tag/0.8.8) ([#1043](https://github.com/SeedSigner/seedsigner/pull/1043))
@@ -7,18 +7,18 @@
 
 ## Impact
 
-A malicious or compromised coordinator (the wallet software that builds the transaction) can add an OP_RETURN output that carries sats. Sats sent to an OP_RETURN output are burned: nobody can ever spend them. SeedSigner before v0.8.8 shows the OP_RETURN's data but not its amount. The amount is counted as neither a payment nor change.
+A malicious or compromised coordinator (the wallet software that builds the transaction) could add an OP_RETURN output that carried sats. Sats sent to an OP_RETURN output are burned: nobody can ever spend them. SeedSigner before v0.8.8 showed the OP_RETURN's data but not its amount. The amount was counted as neither a payment nor change.
 
-The fee shown is still correct. But the math screen no longer adds up. The burned amount appears on no screen.
+The fee shown was still correct. But the math screen no longer added up. The burned amount appeared on no screen.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner.
+Every case needed a malicious coordinator and the user's approval on SeedSigner.
 
 ## Affected versions
 
-| Versions | Release dates | What SeedSigner does | Severity |
+| Versions | Release dates | What SeedSigner did | Severity |
 |---|---|---|---|
-| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Not affected: a psbt with an OP_RETURN output fails to parse, so it can't be signed | n/a |
-| 0.8.0 to 0.8.7 | Aug 2024 to Jul 2026 | Shows only the last OP_RETURN output's data and no amount for any OP_RETURN output. The math screen's numbers fall short of the inputs by the burned amount | Medium |
+| 0.5.0 to 0.7.0 | Apr 2022 to Sep 2023 | Not affected: a psbt with an OP_RETURN output failed to parse, so it couldn't be signed | n/a |
+| 0.8.0 to 0.8.7 | Aug 2024 to Jul 2026 | Showed only the last OP_RETURN output's data and no amount for any OP_RETURN output. The math screen's numbers fell short of the inputs by the burned amount | Medium |
 
 ## Severity
 
