@@ -37,7 +37,7 @@ Fixed in v0.8.8 ([#1032](https://github.com/SeedSigner/seedsigner/pull/1032)). S
 
 ## Workarounds
 
-Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward. Until then, verify multisig change with the known-good descriptor, which flags this attack.
+Verify multisig change with the known-good descriptor, which flags this attack.
 
 ## References
 

@@ -34,7 +34,7 @@ Segwit inputs that supply only their own amount are still accepted, since each s
 
 ## Workarounds
 
-Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward. There is no workaround on the device.
+Releases before v0.8.8 have no workaround on the device.
 
 ## References
 

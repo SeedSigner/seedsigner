@@ -32,7 +32,7 @@ Fixed in v0.8.8 ([#1043](https://github.com/SeedSigner/seedsigner/pull/1043)). S
 
 ## Workarounds
 
-Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward. Until then, check that the math screen adds up: the inputs should equal the amounts sent, plus the change, plus the fee. If the inputs come to more, the difference was burned.
+Check that the math screen adds up: the inputs should equal the amounts sent, plus the change, plus the fee. If the inputs come to more, the difference was burned.
 
 ## References
 

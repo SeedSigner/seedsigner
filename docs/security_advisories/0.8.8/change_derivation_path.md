@@ -39,7 +39,7 @@ A related issue, multisig change with its keys out of the wallet's sorted order,
 
 ## Workarounds
 
-Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward. Until then, multisig users can verify change with their known-good descriptor, which flags this attack. Single sig has no workaround on the device.
+Multisig users can verify change with their known-good descriptor, which flags this attack. On releases before v0.8.8, single sig has no workaround on the device.
 
 ## References
 

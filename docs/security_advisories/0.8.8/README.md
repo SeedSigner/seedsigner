@@ -1,6 +1,6 @@
 # Advisories fixed in v0.8.8
 
-Each of these issues let a malicious or compromised coordinator (the wallet software that builds the transaction) mislead SeedSigner about a transaction it was signing. Every case needs that coordinator and the user's approval on SeedSigner. Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward.
+Each of these issues let a malicious or compromised coordinator (the wallet software that builds the transaction) make SeedSigner misreport where part of a transaction's funds were going.
 
 We have received no reports of any of these being used against a SeedSigner user.
 

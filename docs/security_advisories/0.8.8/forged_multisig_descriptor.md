@@ -37,7 +37,7 @@ Verifying change with a descriptor is still how a multisig user confirms the oth
 
 ## Workarounds
 
-Upgrading to v0.8.8 before the next signing session protects every transaction signed afterward. Until then, verify change only with the known-good descriptor, never the copy the coordinator displays.
+Verify change only with the known-good descriptor, never the copy the coordinator displays.
 
 ## References
 
