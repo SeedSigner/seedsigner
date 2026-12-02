@@ -13,13 +13,15 @@ The forged descriptor lists the user's real xpub, with the attacker's xpubs unde
 
 The project has long advised verifying change with the known-good descriptor, not the copy the coordinator displays. The known-good descriptor is the one made when the wallet was set up and kept with each of its keys. It flags this output as suspicious.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner. The theft also needs the wallet's other signatures. In a 2-of-3 or 3-of-5 wallet whose other signers are also SeedSigners, at least one of them shows the attacker's output as a payment to someone else. The user would have to miss that. When the coordinator holds one of the wallet's keys itself, such as a phone key, it can supply the other signature. SeedSigner is then the only device that shows the transaction.
+Every case needs a malicious coordinator and the user's approval on SeedSigner. The theft also needs the wallet's other signatures. If the other signers are SeedSigners before v0.8.8, they also show the attacker's output as change. When the coordinator holds one of the wallet's keys itself, such as a phone key, it can supply the other signature. SeedSigner is then the only device that shows the transaction.
 
 ## Affected versions
 
 | Versions | Release dates | What SeedSigner does | Severity |
 |---|---|---|---|
 | 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Shows the output as change. The known-good descriptor flags it as suspicious, but the forged descriptor marks it "Address verified!" | Medium |
+
+Legacy (p2sh) multisig wallets are affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 show every output of a legacy multisig transaction as a payment, the wallet's own change included.
 
 ## Severity
 

@@ -9,9 +9,9 @@
 
 A malicious or compromised coordinator (the wallet software that builds the transaction) can send a multisig transaction's change to a script the attacker controls. SeedSigner before v0.8.8 shows it as the user's change. The user sees the amount coming back to their wallet while it leaves for the attacker.
 
-For each output, a psbt can list derivation path entries that say which of the wallet's keys the output pays. These entries are only the coordinator's claims. Before v0.8.8, SeedSigner checked two things about a change output: that the script the psbt supplied for it matched the output and that the script had the inputs' script type and m-of-n. It did not check that the user's key was in that script. So the coordinator could supply the attacker's own multisig script and keep the entries that claim the user's keys. It also had to leave out the cosigners' xpubs, an optional psbt field.
+For each output, a psbt can list derivation path entries that say which of the wallet's keys the output pays. These entries are only the coordinator's claims. Before v0.8.8, SeedSigner checked two things about a change output: that the script the psbt supplied for it matched the output and that the script had the inputs' script type and m-of-n. It did not check that the user's key was in that script. So the coordinator could supply the attacker's own multisig script and keep the entries that claim the user's keys. It also had to keep SeedSigner from matching the input's keys to the cosigners' xpubs, for example by leaving the xpubs out, since a psbt doesn't have to include them.
 
-Every case needs a malicious coordinator and the user's approval on SeedSigner.
+Every case needs a malicious coordinator and the user's approval on SeedSigner. The theft also needs the wallet's other signatures. If the other signers are SeedSigners before v0.8.8, they also show the output as change.
 
 ## Affected versions
 
@@ -20,6 +20,8 @@ Every case needs a malicious coordinator and the user's approval on SeedSigner.
 | 0.5.0 to 0.8.7 | Apr 2022 to Jul 2026 | Shows the output as change. Verifying change with the wallet's known-good descriptor flags it as suspicious | Medium |
 
 The known-good descriptor is the one made when the wallet was set up and kept with each of its keys.
+
+Legacy (p2sh) multisig wallets are affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 show every output of a legacy multisig transaction as a payment, the wallet's own change included.
 
 A single sig version of this attack is rated Low and covered in the v0.8.8 release notes only. v0.8.7 already showed such an output as a payment and warned that no change was coming back.
 

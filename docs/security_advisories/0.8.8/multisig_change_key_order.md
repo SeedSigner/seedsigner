@@ -23,6 +23,8 @@ Every case needs a malicious coordinator and the user's approval on SeedSigner.
 
 The known-good descriptor is the one made when the wallet was set up and kept with each of its keys.
 
+Legacy (p2sh) multisig wallets are affected from 0.8.0 (Aug 2024) only. Releases 0.5.0 through 0.7.0 show every output of a legacy multisig transaction as a payment, the wallet's own change included.
+
 ## Severity
 
 The CVSS v4.0 base score is 5.6 (Medium). We rate it Medium as well, since the project's long-standing advice to verify change with the known-good descriptor catches it.
