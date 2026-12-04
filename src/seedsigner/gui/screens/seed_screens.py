@@ -1675,3 +1675,81 @@ class SeedSignMessageConfirmAddressScreen(ButtonListScreen):
             screen_y=derivation_path_display.screen_y + derivation_path_display.height + 2*GUIConstants.COMPONENT_PADDING,
         )
         self.components.append(address_display)
+
+
+@dataclass
+class SeedFidelityBondAddressScreen(ButtonListScreen):
+    year: int = None
+    month: int = None
+    derivation_path: str = None
+    address: str = None
+
+    def __post_init__(self):
+        self.title = _("Bond {year}-{month:02d}").format(year=self.year, month=self.month)
+        self.is_bottom_list = True
+        self.is_button_text_centered = True
+        super().__post_init__()
+
+        derivation_path_display = IconTextLine(
+            icon_name=SeedSignerIconConstants.DERIVATION,
+            icon_color=GUIConstants.INFO_COLOR,
+            value_text=self.derivation_path,
+            font_size=GUIConstants.get_body_font_size() - 2,
+            is_text_centered=True,
+            screen_y=self.top_nav.height + GUIConstants.COMPONENT_PADDING,
+        )
+        self.components.append(derivation_path_display)
+        self.components.append(FormattedAddress(
+            address=self.address,
+            max_lines=3,
+            font_size=14,
+            width=self.canvas_width - 2*GUIConstants.EDGE_PADDING,
+            screen_x=GUIConstants.EDGE_PADDING,
+            screen_y=derivation_path_display.screen_y + derivation_path_display.height + GUIConstants.COMPONENT_PADDING,
+        ))
+
+
+
+@dataclass
+class SeedFidelityBondCertificateScreen(ButtonListScreen):
+    """
+    Summarizes what signing a fidelity bond certificate delegates: which key may
+    advertise the bond, and until when.
+    """
+    short_pubkey: str = None
+    expiry_height: int = None
+    approx_expiry: str = None
+
+    def __post_init__(self):
+        # TRANSLATOR_NOTE: A fidelity bond certificate lets a separate (hot) key advertise the bond
+        self.title = _("Bond Certificate")
+        self.is_bottom_list = True
+        self.is_button_text_centered = True
+        super().__post_init__()
+
+        self.components.append(IconTextLine(
+            icon_name=SeedSignerIconConstants.SIGN,
+            icon_color=GUIConstants.INFO_COLOR,
+            # TRANSLATOR_NOTE: The public key that the certificate authorizes to advertise the fidelity bond
+            label_text=_("delegate key"),
+            value_text=self.short_pubkey,
+            font_name=GUIConstants.FIXED_WIDTH_FONT_NAME,
+            is_text_centered=True,
+            screen_y=self.top_nav.height + GUIConstants.COMPONENT_PADDING,
+        ))
+
+        if self.approx_expiry:
+            # TRANSLATOR_NOTE: When the fidelity bond certificate stops being valid; variable is an approximate year and month (e.g. "expires ~2028-11")
+            expiry_label = _("expires ~{}").format(self.approx_expiry)
+        else:
+            # TRANSLATOR_NOTE: When the fidelity bond certificate stops being valid
+            expiry_label = _("expires at")
+        self.components.append(IconTextLine(
+            icon_name=SeedSignerIconConstants.INFO,
+            icon_color=GUIConstants.INFO_COLOR,
+            label_text=expiry_label,
+            # TRANSLATOR_NOTE: Block height at which the certificate stops being valid (e.g. "block 1,082,592")
+            value_text=_("block {}").format(f"{self.expiry_height:,}"),
+            is_text_centered=True,
+            screen_y=self.components[-1].screen_y + self.components[-1].height + int(1.5*GUIConstants.COMPONENT_PADDING),
+        ))
