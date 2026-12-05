@@ -676,6 +676,28 @@ class TestPSBTOwnershipClaimRouting(PSBTSigningFlowTest):
         ])
 
 
+    def test_mixed_input_policies_terminates_signing_flow(self):
+        """
+        A psbt whose inputs resolve to different policies (here, a payjoin receiver's
+        taproot coin added to our native segwit spend) is not hostile, but the parse
+        cannot verify it against a single wallet policy. It is rejected during the parse
+        and routes to a warning that aborts the signing flow.
+        """
+        psbt = self._psbt_with_change()
+        foreign_input = deepcopy(psbt.inputs[0])
+        foreign_input.bip32_derivations.clear()
+        set_input_locking_script(foreign_input, script.p2tr(foreign_public_key("m/86h/1h/0h/0/0")))
+        psbt.inputs.append(foreign_input)
+        self._load_psbt_for_signing(psbt)
+
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView, is_redirect=True),
+            FlowStep(psbt_views.PSBTMixedInputPoliciesView, button_data_selection=psbt_views.PSBTMixedInputPoliciesView.DISCARD),
+            FlowStep(MainMenuView),
+        ])
+
+
 
 class TestPSBTWarningRouting(PSBTSigningFlowTest):
     """
