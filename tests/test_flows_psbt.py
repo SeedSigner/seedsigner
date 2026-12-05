@@ -1267,3 +1267,143 @@ class TestPSBTMultisigDescriptorRouting(PSBTSigningFlowTest):
         # Checking that the verify buttons still have different labels doesn't depend on
         # which test runs first.
         assert psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG.button_label != psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG_ADDR.button_label
+
+
+    def test_back_after_verifying_multisig_change_returns_to_previous_review_screen(self):
+        """
+        After scanning a valid multisig descriptor and selecting RETURN, pressing BACK
+        from the verified change screen should return to the previous PSBT review screen
+        (PSBTMathView or PSBTAddressDetailsView, or the prior PSBTChangeDetailsView for
+        multi-change PSBTs) rather than re-entering MultisigWalletDescriptorView or Home.
+        """
+        def assert_verified_change(expected_num: int):
+            def _check(view: psbt_views.PSBTChangeDetailsView):
+                assert view.change_address_num == expected_num
+                assert self.controller.resume_main_flow is None
+                assert self.controller.psbt_parser is not None
+                assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+            return _check
+
+        # 1. No external recipient: BACK from verified PSBTChangeDetailsView(0) -> PSBTMathView
+        self._load_psbt_for_signing(self._multisig_psbt_with_change())
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
+            FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NATIVE_SEGWIT_DESCRIPTOR)),
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
+            FlowStep(seed_views.MultisigWalletDescriptorView, button_data_selection=seed_views.MultisigWalletDescriptorView.RETURN),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(0), screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTMathView),
+        ])
+        assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+
+        # 2. With external recipient: BACK from verified PSBTChangeDetailsView(0) -> PSBTAddressDetailsView
+        #    and BACK from PSBTFinalizeView -> verified PSBTChangeDetailsView(0) -> PSBTAddressDetailsView
+        self.setup_method()
+        psbt_with_recipient = PSBT.parse(a2b_base64(PSBTTestData.MULTISIG_NATIVE_SEGWIT_1_INPUT))
+        input_amount = psbt_with_recipient.inputs[0].witness_utxo.value
+        psbt_with_recipient.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_RECEIVE, input_amount - 11_000))
+        psbt_with_recipient.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_CHANGE, 10_000))
+        self._load_psbt_for_signing(psbt_with_recipient)
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTAddressDetailsView, button_data_selection=0),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
+            FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NATIVE_SEGWIT_DESCRIPTOR)),
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
+            FlowStep(seed_views.MultisigWalletDescriptorView, button_data_selection=seed_views.MultisigWalletDescriptorView.RETURN),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(0), button_data_selection=psbt_views.PSBTChangeDetailsView.NEXT),
+            FlowStep(psbt_views.PSBTFinalizeView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(0), screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTAddressDetailsView),
+        ])
+        assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+
+        # 3. Multiple change outputs: skip index 0, verify on index 1 -> RETURN restores index 1,
+        #    and BACK returns to index 0 (verified), while NEXT proceeds to PSBTFinalizeView
+        self.setup_method()
+        psbt_multi_change = PSBT.parse(a2b_base64(PSBTTestData.MULTISIG_NATIVE_SEGWIT_1_INPUT))
+        psbt_multi_change.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_SELF_TRANSFER, 10_000))
+        psbt_multi_change.outputs.append(create_output(PSBTTestData.MULTISIG_NATIVE_SEGWIT_CHANGE, 10_000))
+        self._load_psbt_for_signing(psbt_multi_change)
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTWarningView, button_data_selection=psbt_views.PSBTWarningView.CONTINUE),
+            FlowStep(psbt_views.PSBTWarningView, is_redirect=True),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.SKIP_VERIFICATION),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
+            FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NATIVE_SEGWIT_DESCRIPTOR)),
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
+            FlowStep(seed_views.MultisigWalletDescriptorView, button_data_selection=seed_views.MultisigWalletDescriptorView.RETURN),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(1), screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(0), button_data_selection=psbt_views.PSBTChangeDetailsView.NEXT),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change(1), button_data_selection=psbt_views.PSBTChangeDetailsView.NEXT),
+            FlowStep(psbt_views.PSBTFinalizeView),
+        ])
+        assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+
+
+    def test_back_after_wrong_descriptor_then_valid_descriptor_returns_to_previous_review_screen(self):
+        """
+        Scanning a wrong descriptor, backing out to LoadMultisigWalletDescriptorView,
+        scanning the right descriptor, and selecting RETURN must still unwind the
+        descriptor-loading views so BACK from verified change returns to PSBTMathView.
+        """
+        self._load_psbt_for_signing(self._multisig_psbt_with_change())
+
+        def assert_verified_change(view: psbt_views.PSBTChangeDetailsView):
+            assert view.change_address_num == 0
+            assert self.controller.resume_main_flow is None
+            assert self.controller.psbt_parser is not None
+            assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
+            FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NESTED_SEGWIT_DESCRIPTOR)),
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
+            FlowStep(psbt_views.PSBTInputDescriptorMismatchView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.SCAN),
+            FlowStep(scan_views.ScanWalletDescriptorView, before_run=self._descriptor_loader(PSBTTestData.MULTISIG_NATIVE_SEGWIT_DESCRIPTOR)),
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView, is_redirect=True),
+            FlowStep(seed_views.MultisigWalletDescriptorView, button_data_selection=seed_views.MultisigWalletDescriptorView.RETURN),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_verified_change, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTMathView),
+        ])
+        assert self.controller.psbt_parser.verified_multisig_descriptor is self.controller.multisig_wallet_descriptor
+
+
+    def test_canceling_load_descriptor_clears_resume_main_flow(self):
+        """
+        Canceling out of LoadMultisigWalletDescriptorView during PSBT verification must
+        return to PSBTChangeDetailsView and clear Controller.resume_main_flow.
+        """
+        self._load_psbt_for_signing(self._multisig_psbt_with_change())
+
+        def assert_resumed_cleanly(view: psbt_views.PSBTChangeDetailsView):
+            assert view.change_address_num == 0
+            assert self.controller.resume_main_flow is None
+            assert self.controller.psbt_parser is not None
+            assert self.controller.psbt_parser.verified_multisig_descriptor is None
+
+        self.run_sequence([
+            FlowStep(psbt_views.PSBTSelectSeedView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTOverviewView),
+            FlowStep(psbt_views.PSBTMathView),
+            FlowStep(psbt_views.PSBTChangeDetailsView, button_data_selection=psbt_views.PSBTChangeDetailsView.VERIFY_MULTISIG),
+            FlowStep(seed_views.LoadMultisigWalletDescriptorView, button_data_selection=seed_views.LoadMultisigWalletDescriptorView.CANCEL),
+            FlowStep(psbt_views.PSBTChangeDetailsView, before_run=assert_resumed_cleanly, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_views.PSBTMathView),
+        ])
