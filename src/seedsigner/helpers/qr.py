@@ -12,9 +12,25 @@ class QR:
     def __init__(self) -> None:
         return
 
-    def qrimage(self, data, width=240, height=240, border=3, style=None, background_color="#444"):
+    def seedqr_image(self, data: str | bytes, *, width: int, height: int, border: int):
+        """Render a transcription SeedQR with the strongest ECC that fits its existing grid."""
+        error_correction = qrcode.constants.ERROR_CORRECT_L
+        if isinstance(data, str) and data.isascii() and data.isdecimal():
+            # Numeric QR stores 3 digits per 10 bits. Version 2-Q fits 48 digits
+            # (25x25) and version 3-M fits 96 digits (29x29). Compact's byte data
+            # needs level L to keep its existing grid size.
+            error_correction = {
+                48: qrcode.constants.ERROR_CORRECT_Q,
+                96: qrcode.constants.ERROR_CORRECT_M,
+            }.get(len(data), error_correction)
+        return self.qrimage(
+            data, width, height, border, style=self.STYLE__ROUNDED, error_correction=error_correction,
+        )
+
+    def qrimage(self, data, width=240, height=240, border=3, style=None, background_color="#444",
+                *, error_correction=qrcode.constants.ERROR_CORRECT_L):
         box_size = 5
-        qr = qrcode.QRCode( version=1, error_correction=qrcode.constants.ERROR_CORRECT_L, box_size=box_size, border=border )
+        qr = qrcode.QRCode( version=1, error_correction=error_correction, box_size=box_size, border=border )
         qr.add_data(data)
         qr.make(fit=True)
         if not style or style == QR.STYLE__DEFAULT:

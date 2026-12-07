@@ -1147,7 +1147,7 @@ class SeedTranscribeSeedQRFormatScreen(ButtonListScreen):
 
 @dataclass
 class SeedTranscribeSeedQRWholeQRScreen(WarningEdgesMixin, ButtonListScreen):
-    qr_data: str = None
+    qr_data: str | bytes = None
     num_modules: int = None
 
     def __post_init__(self):
@@ -1163,13 +1163,12 @@ class SeedTranscribeSeedQRWholeQRScreen(WarningEdgesMixin, ButtonListScreen):
         qr_width = qr_height
 
         qr = QR()
-        qr_image = qr.qrimage(
+        qr_image = qr.seedqr_image(
             data=self.qr_data,
             width=qr_width,
             height=qr_height,
             border=1,
-            style=QR.STYLE__ROUNDED
-        ).convert("RGBA")
+        )
 
         self.paste_images.append((qr_image, (int((self.canvas_width - qr_width)/2), self.top_nav.height)))
 
@@ -1186,7 +1185,7 @@ class SeedTranscribeSeedQRZoomedInScreen(BaseScreen):
     corresponds to the SeedQR templates which include zone guidelines and labels
     (e.g. "B-3").
     """
-    qr_data: str = None
+    qr_data: str | bytes = None
     num_modules: int = None
     initial_zone_x: int = 0
     initial_zone_y: int = 0
@@ -1208,13 +1207,11 @@ class SeedTranscribeSeedQRZoomedInScreen(BaseScreen):
 
         total_qr_image_width = (self.num_qr_border_modules + self.num_modules + self.num_qr_border_modules) * self.pixels_per_module
         qr = QR()
-        self.qr_image: Image = qr.qrimage(
+        self.qr_image: Image = qr.seedqr_image(
             self.qr_data,
             width=total_qr_image_width,
             height=total_qr_image_width,  # QR image is always square
             border=self.num_qr_border_modules,
-            style=QR.STYLE__ROUNDED
-        # ).convert("RGBA")
         )
 
         # Render gridlines over the QR code but don't draw on its external white border
