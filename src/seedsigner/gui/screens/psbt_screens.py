@@ -14,6 +14,30 @@ from seedsigner.models.threads import BaseThread
 from .screen import ButtonListScreen, ButtonOption
 
 
+@dataclass
+class PSBTReviewScreen(ButtonListScreen):
+    lines: tuple[str, ...] = ()
+    detail: str = ""
+
+    def __post_init__(self):
+        self.is_bottom_list = True
+        super().__post_init__()
+
+        y = self.top_nav.height + GUIConstants.COMPONENT_PADDING
+        for line in self.lines:
+            component = TextArea(text=line, screen_y=y, font_size=GUIConstants.LABEL_FONT_SIZE)
+            self.components.append(component)
+            y += component.height + GUIConstants.BODY_LINE_SPACING
+
+        if self.detail:
+            self.components.append(TextArea(
+                text=self.detail,
+                screen_y=y + GUIConstants.COMPONENT_PADDING,
+                font_name=GUIConstants.FIXED_WIDTH_FONT_NAME,
+                font_size=GUIConstants.LABEL_FONT_SIZE,
+            ))
+
+
 
 @dataclass
 class PSBTOverviewScreen(ButtonListScreen):

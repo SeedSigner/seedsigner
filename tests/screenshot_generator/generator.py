@@ -42,7 +42,7 @@ from seedsigner.models.seed import Seed
 from seedsigner.models.settings import Settings
 from seedsigner.models.settings_definition import SettingsConstants, SettingsDefinition
 from seedsigner.views import (MainMenuView, PowerOptionsView, RestartView, RemoveMicroSDWarningView, NotYetImplementedView, UnhandledExceptionView, 
-    psbt_views, seed_views, settings_views, tools_views, scan_views)
+    psbt_review_views, psbt_views, seed_views, settings_views, tools_views, scan_views)
 from seedsigner.views.screensaver import OpeningSplashView
 from seedsigner.views.view import CameraConnectionErrorView, NetworkMismatchErrorView, OptionDisabledView, PowerOffView
 
@@ -505,6 +505,14 @@ def generate_screenshots(locale):
             ],
             "PSBT Views": [
                 ScreenshotConfig(psbt_views.PSBTSelectSeedView, mock_context_manager=mock_controller_psbt_seed_empty),
+                ScreenshotConfig(psbt_review_views.PSBTReviewSelectSeedView),
+                ScreenshotConfig(psbt_review_views.PSBTReviewView, mock_context_manager=mock_single_sig_psbt_loaded),
+                ScreenshotConfig(psbt_review_views.PSBTReviewDetailView, dict(is_input=True),
+                    screenshot_name="PSBTReviewDetailView_input", mock_context_manager=mock_single_sig_psbt_loaded),
+                ScreenshotConfig(psbt_review_views.PSBTReviewDetailView, dict(is_input=False, seed_num=1),
+                    screenshot_name="PSBTReviewDetailView_output_verified", mock_context_manager=mock_single_sig_psbt_loaded),
+                ScreenshotConfig(psbt_review_views.PSBTReviewDetailView, dict(is_input=False, index=1),
+                    screenshot_name="PSBTReviewDetailView_output_unverified", mock_context_manager=mock_single_sig_psbt_loaded),
                 ScreenshotConfig(psbt_views.PSBTOverviewView,   mock_context_manager=mock_multisig_psbt_loaded),
                 ScreenshotConfig(psbt_views.PSBTWarningView, dict(warning_index=0), screenshot_name="PSBTWarningView_high_fee",         mock_context_manager=mock_single_sig_psbt_with_every_warning_loaded),
                 ScreenshotConfig(psbt_views.PSBTWarningView, dict(warning_index=1), screenshot_name="PSBTWarningView_no_change",        mock_context_manager=mock_single_sig_psbt_with_every_warning_loaded),
