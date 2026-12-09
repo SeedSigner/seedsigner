@@ -548,3 +548,15 @@ b'\xf5\\\xf5\x87\xf2T=\x01\t\r\n\xe7\x10\xbd;m'
         <td align="center"><img src="img/vector9_compact_12word.png"><br/>CompactSeedQR</td>
     </tr>
 </table>
+
+---
+
+## Test Vector 10: Invalid Standard SeedQR
+Each 4-digit group in a Standard SeedQR is a BIP-39 wordlist index, so it must be in the range `0000` to `2047`. This digit stream is Test Vector 4 with its last group changed from `1116` to `2048`, which has no matching word.
+
+Your implementation must reject it as an invalid SeedQR rather than decode it.
+
+```bash
+# Standard SeedQR digit stream (invalid: last group is 2048):
+073318950739065415961602009907670428187212262048
+```

@@ -128,3 +128,29 @@ def test_compact_seedqr_bytes_interpretable_as_str():
         entropy_bytes.decode()  # should not raise an exception
         mnemonic_length = 12 if len(entropy_bytes) == 16 else 24
         run_encode_decode_test(entropy_bytes, mnemonic_length=mnemonic_length, qr_type=QRType.SEED__COMPACTSEEDQR)
+
+
+
+def test_standard_seedqr_rejects_index_above_2047():
+    """
+    Should reject a Standard SeedQR that contains a 4-digit group above 2047, the
+    highest BIP-39 wordlist index.
+
+    see: Test Vector 10 in docs/seed_qr/README.md
+    """
+    # Test Vector 4 with its last group changed from 1116 to 2048
+    data = "073318950739065415961602009907670428187212262048"
+
+    qr = QR()
+    image = qr.qrimage(
+        data=data,
+        width=240,
+        height=240,
+        border=3
+    )
+
+    decoder = DecodeQR()
+    status = decoder.add_image(image)
+    assert decoder.qr_type == QRType.SEED__SEEDQR
+    assert status == DecodeQRStatus.INVALID
+    assert not decoder.is_complete
