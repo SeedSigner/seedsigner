@@ -1799,9 +1799,12 @@ class PSBTParser():
             instance.
         """
         seed_fingerprint = seed.get_fingerprint(network)
+        root = None
+        child_key_derivation_cache = {}
 
         def check_fingerprint_match(public_key: PublicKey, derivation_path_obj: DerivationPath, is_taproot: bool):
             """Check fingerprint match with missing fingerprint fallback"""
+            nonlocal root
 
             # If exact fingerprint match
             if hexlify(derivation_path_obj.fingerprint).decode() == seed_fingerprint:
@@ -1809,9 +1812,10 @@ class PSBTParser():
 
             # Missing fingerprint fallback
             if derivation_path_obj.fingerprint == b"\x00\x00\x00\x00":
-                root = bip32.HDKey.from_seed(seed.seed_bytes, version=NETWORKS[SettingsConstants.map_network_to_embit(network)]["xprv"])
+                if root is None:
+                    root = bip32.HDKey.from_seed(seed.seed_bytes, version=NETWORKS[SettingsConstants.map_network_to_embit(network)]["xprv"])
                 try:
-                    return PSBTParser.seed_owns_pubkey(root, derivation_path_obj.derivation, public_key, child_key_derivation_cache=None, is_taproot=is_taproot)
+                    return PSBTParser.seed_owns_pubkey(root, derivation_path_obj.derivation, public_key, child_key_derivation_cache=child_key_derivation_cache, is_taproot=is_taproot)
                 except Exception as e:
                     logger.debug("Fingerprint fallback derive failed: %s", e, exc_info=True)
             return False
