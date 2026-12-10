@@ -1,4 +1,5 @@
 import logging
+import math
 import random
 import time
 
@@ -341,7 +342,7 @@ class SeedFinalizeView(View):
             return Destination(SeedOptionsView, view_args={"seed": seed}, clear_history=True)
 
         elif button_data[selected_menu_num] == self.PASSPHRASE:
-            return Destination(SeedAddPassphraseView)
+            return Destination(SeedPassphraseOptionsView)
 
 
 
@@ -416,13 +417,21 @@ class SeedAddPassphraseExitDialogView(View):
 class SeedReviewPassphraseView(View):
     """
         Display the completed passphrase back to the user.
+
+        A 12/24-word mnemonic passphrase is too long for the single-view layout, so
+        it is displayed one page of words at a time, followed by a final summary
+        page showing just the fingerprint change.
     """
     EDIT = ButtonOption("Edit passphrase")
+    NEXT = ButtonOption("Next")
     DONE = ButtonOption("Done")
 
-    def __init__(self):
+    WORDS_PER_PAGE = 6
+
+    def __init__(self, page_index: int = 0):
         super().__init__()
         self.seed = self.controller.storage.get_pending_seed()
+        self.page_index = page_index
 
 
     def run(self):
@@ -433,8 +442,18 @@ class SeedReviewPassphraseView(View):
         self.seed.set_passphrase("")
         fingerprint_without = self.seed.get_fingerprint(network=network)
         self.seed.set_passphrase(passphrase)
-        
-        button_data = [self.EDIT, self.DONE]
+
+        # A 12/24-word mnemonic passphrase won't fit the single-view layout (max 3
+        # lines at the minimum font size); page it instead, followed by a final
+        # summary page showing just the fingerprint change.
+        num_words = len(passphrase.split())
+        word_pages = math.ceil(num_words / self.WORDS_PER_PAGE) if num_words >= 12 else 0
+        num_pages = word_pages + 1 if word_pages else 1
+
+        if word_pages and self.page_index < word_pages:
+            button_data = [self.NEXT]
+        else:
+            button_data = [self.EDIT, self.DONE]
 
         # Because we have an explicit "Edit" button, we disable "BACK" to keep the
         # routing options sane.
@@ -443,11 +462,22 @@ class SeedReviewPassphraseView(View):
             fingerprint_without=fingerprint_without,
             fingerprint_with=fingerprint_with,
             passphrase=self.seed.passphrase,
+            page_index=self.page_index,
+            num_pages=num_pages,
+            is_summary_page=word_pages > 0 and self.page_index == word_pages,
             button_data=button_data,
             show_back_button=False,
         )
 
-        if button_data[selected_menu_num] == self.EDIT:
+        if button_data[selected_menu_num] == self.NEXT:
+            return Destination(SeedReviewPassphraseView, view_args={"page_index": self.page_index + 1})
+
+        elif button_data[selected_menu_num] == self.EDIT:
+            if num_pages > 1:
+                # Multi-page (mnemonic) passphrase: return to the options menu so the
+                # user can re-enter word-by-word or switch entry modes
+                return Destination(SeedPassphraseOptionsView)
+
             return Destination(SeedAddPassphraseView)
         
         elif button_data[selected_menu_num] == self.DONE:
@@ -455,7 +485,127 @@ class SeedReviewPassphraseView(View):
             return Destination(SeedOptionsView, view_args={"seed": seed}, clear_history=True)
             
 
-            
+
+class SeedPassphraseOptionsView(View):
+    TEXT = ButtonOption("Enter passphrase", FontAwesomeIconConstants.KEYBOARD)
+    TYPE_12WORD = ButtonOption("Enter 12 words", FontAwesomeIconConstants.KEYBOARD)
+    TYPE_24WORD = ButtonOption("Enter 24 words", FontAwesomeIconConstants.KEYBOARD)
+
+    def __init__(self):
+        super().__init__()
+        self.seed = self.controller.storage.get_pending_seed()
+
+
+    def run(self):
+        button_data = [self.TEXT, self.TYPE_12WORD, self.TYPE_24WORD]
+
+        selected_menu_num = self.run_screen(
+            ButtonListScreen,
+            title=self.seed.passphrase_label,
+            is_button_text_centered=False,
+            button_data=button_data
+        )
+
+        if selected_menu_num == RET_CODE__BACK_BUTTON:
+            return Destination(BackStackView)
+
+        if button_data[selected_menu_num] == self.TEXT:
+            return Destination(SeedAddPassphraseView)
+
+        elif button_data[selected_menu_num] == self.TYPE_12WORD:
+            self.controller.storage.init_pending_passphrase_mnemonic(num_words=12)
+            return Destination(SeedPassphraseMnemonicEntryView)
+
+        elif button_data[selected_menu_num] == self.TYPE_24WORD:
+            self.controller.storage.init_pending_passphrase_mnemonic(num_words=24)
+            return Destination(SeedPassphraseMnemonicEntryView)
+
+
+
+class SeedPassphraseMnemonicEntryView(View):
+    def __init__(self, cur_word_index: int = 0):
+        super().__init__()
+        self.cur_word_index = cur_word_index
+        self.cur_word = self.controller.storage.get_pending_passphrase_mnemonic_word(cur_word_index)
+
+
+    def run(self):
+        ret = self.run_screen(
+            seed_screens.SeedMnemonicEntryScreen,
+            # TRANSLATOR_NOTE: Inserts the word number (e.g. "Word #6")
+            title=_("Word #{}").format(self.cur_word_index + 1),  # Human-readable 1-indexing!
+            initial_letters=list(self.cur_word) if self.cur_word else ["a"],
+            wordlist=Seed.get_wordlist(wordlist_language_code=self.settings.get_value(SettingsConstants.SETTING__WORDLIST_LANGUAGE)),
+        )
+
+        if ret == RET_CODE__BACK_BUTTON:
+            # This handles two possible scenarios:
+            # 1. Backing out of the first word cancels the passphrase entry process;
+            #    return to whichever `View` routed us here initially.
+            # 2. Backing out of the current word returns to the previous word.
+            if self.cur_word_index == 0:
+                self.controller.storage.discard_pending_passphrase_mnemonic()
+            return Destination(BackStackView)
+
+        # ret will be our new passphrase word
+        self.controller.storage.update_pending_passphrase_mnemonic(ret, self.cur_word_index)
+
+        if self.cur_word_index < self.controller.storage.pending_passphrase_mnemonic_length - 1:
+            return Destination(
+                SeedPassphraseMnemonicEntryView,
+                view_args={
+                    "cur_word_index": self.cur_word_index + 1,
+                }
+            )
+
+        else:
+            # All words entered; validate the BIP-39 checksum before using it as a passphrase
+            if self.controller.storage.validate_mnemonic(self.controller.storage.pending_passphrase_mnemonic):
+                seed = self.controller.storage.get_pending_seed()
+                seed.set_passphrase(" ".join(self.controller.storage.pending_passphrase_mnemonic))
+                self.controller.storage.discard_pending_passphrase_mnemonic()
+                return Destination(SeedReviewPassphraseView)
+
+            return Destination(SeedPassphraseMnemonicInvalidView)
+
+
+
+class SeedPassphraseMnemonicInvalidView(View):
+    EDIT = ButtonOption("Review & edit")
+    DISCARD = ButtonOption("Discard", button_label_color="red")
+
+    def __init__(self):
+        super().__init__()
+        self.passphrase_mnemonic: list[str] = self.controller.storage.pending_passphrase_mnemonic
+
+
+    def run(self):
+        button_data = [self.EDIT, self.DISCARD]
+        selected_menu_num = self.run_screen(
+            DireWarningScreen,
+            title=_("Invalid Passphrase!"),
+            status_icon_name=SeedSignerIconConstants.ERROR,
+            status_headline=None,
+            text=_("Checksum failure; not a valid BIP-39 mnemonic."),
+            show_back_button=False,
+            button_data=button_data,
+        )
+
+        if button_data[selected_menu_num] == self.EDIT:
+            if self.controller.storage.pending_passphrase_mnemonic_length == 0:
+                # Stale re-exposed view: the pending words were already discarded, so there
+                # is nothing to edit. Route back to the options menu instead of crashing on
+                # the empty pending list.
+                return Destination(SeedPassphraseOptionsView)
+
+            return Destination(SeedPassphraseMnemonicEntryView, view_args={"cur_word_index": 0})
+
+        elif button_data[selected_menu_num] == self.DISCARD:
+            self.controller.storage.discard_pending_passphrase_mnemonic()
+            return Destination(SeedPassphraseOptionsView)
+
+
+
 class SeedDiscardView(View):
     KEEP = ButtonOption("Keep seed")
     DISCARD = ButtonOption("Discard", button_label_color="red")
