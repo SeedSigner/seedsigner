@@ -1155,14 +1155,21 @@ class BtcAmount(BaseComponent):
             
             btc_text = f"{decimal_btc:,}"
 
-            if len(btc_text) >= 12:
-                # This is a large btc value that won't fit; omit sats
-                btc_text = btc_text.split(".")[0] + "." + btc_text.split(".")[-1][:2] + "..."
+            # Reserve the same space for the unit that the layout uses below.
+            # Keep all digits if they fit in either of the existing font sizes.
+            unit_font = Fonts.get_font(GUIConstants.get_body_font_name(), unit_font_size)
+            unit_width = unit_font.getbbox(btc_unit, anchor="ls")[2]
+            digit_space = self.canvas_width - cur_x - GUIConstants.COMPONENT_PADDING - unit_width
+            font = digit_font
+            if font.getbbox(btc_text, anchor="ls")[2] > digit_space:
+                font = smaller_digit_font
+                if font.getbbox(btc_text, anchor="ls")[2] > digit_space:
+                    whole_btc, frac_btc = btc_text.split(".")
+                    btc_text = f"{whole_btc}.{frac_btc[:2]}..."
+                    if digit_font.getbbox(btc_text, anchor="ls")[2] <= digit_space:
+                        font = digit_font
 
             # Draw the btc side
-            font = digit_font
-            # if self.total_sats > 1e9:
-            #     font = smaller_digit_font
 
             (left, top, text_width, bottom) = font.getbbox(btc_text, anchor="ls")
             text_height = -1 * top + bottom
