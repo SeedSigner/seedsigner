@@ -18,8 +18,8 @@ from seedsigner.models.psbt_parser import (OPCODES, PSBTChangeDerivationPathErro
     PSBTInputAmountVerificationError, PSBTInputDescriptorMismatchError,
     PSBTInputOwnershipClaimError, PSBTInputOwnershipContradictionError,
     PSBTInputScriptMismatchError, PSBTMalformedOpReturnError, PSBTMissingInputScriptError,
-    PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError, PSBTNegativeFeeError,
-    PSBTOutputOwnershipClaimError, PSBTOutputOwnershipContradictionError, PSBTParser,
+    PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError,
+    PSBTMixedInputPoliciesError, PSBTNegativeFeeError, PSBTOutputOwnershipClaimError, PSBTOutputOwnershipContradictionError, PSBTParser,
     PSBTSeedCannotSignError, PSBTSurplusDerivationPathsError, PSBTUnresolvedCosigners,
     PSBTUnsortedMultisigKeysError, PSBTUnsupportedDerivationPathError,
     PSBTUnsupportedMultisigDescriptorError, PSBTUnsupportedScriptPathError,
@@ -5027,4 +5027,22 @@ class TestPSBTParserCollaborativeSpends(PSBTParserOwnershipTestBase):
         repoint_change(psbt, f"{unrecognized_account}/1/0")
 
         with pytest.raises(PSBTChangeDerivationPathError):
+            self._parse(psbt)
+
+
+    def test__parse__refuses_a_collaborative_spend_that_mixes_script_types(self):
+        """
+        The parse derives a single wallet policy from the inputs, so every input must
+        resolve to the same one. A payjoin receiver that adds a taproot coin to our native
+        segwit spend is honest (BIP-78 allows it), but its input resolves to a different
+        policy.
+
+        The parse should refuse the psbt with PSBTMixedInputPoliciesError, which the View
+        can route to its own warning, rather than a bare RuntimeError.
+        """
+        psbt = self._psbt_with_change()
+        foreign_input = self._add_foreign_input(psbt)
+        set_input_locking_script(foreign_input, script.p2tr(foreign_public_key("m/86h/1h/0h/0/0")))
+
+        with pytest.raises(PSBTMixedInputPoliciesError):
             self._parse(psbt)
