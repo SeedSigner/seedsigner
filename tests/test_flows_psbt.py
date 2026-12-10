@@ -14,13 +14,65 @@ from psbt_testing_util import (NUMS_INTERNAL_KEY, PSBTTestData, claim_seed_owns_
 from seedsigner.controller import Controller
 from seedsigner.gui.screens.screen import RET_CODE__BACK_BUTTON
 from seedsigner.views.view import MainMenuView, View
-from seedsigner.views import scan_views, seed_views, psbt_views
+from seedsigner.views import scan_views, seed_views, psbt_views, psbt_review_views
 from seedsigner.models.psbt_parser import OPCODES, PSBTParser
 from seedsigner.models.seed import Seed
 from seedsigner.models.settings import SettingsConstants
 
 
 class TestPSBTFlows(FlowTest):
+
+    def test_scan_psbt_review_without_a_seed(self):
+        def load_psbt(view):
+            view.decoder.add_data(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_2_INPUTS)
+
+        def check_read_only(view):
+            assert self.controller.psbt is not None
+            assert self.controller.psbt_seed is None
+            assert self.controller.psbt_parser is None
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_psbt),
+            FlowStep(psbt_views.PSBTSelectSeedView, button_data_selection=psbt_views.PSBTSelectSeedView.REVIEW),
+            FlowStep(psbt_review_views.PSBTReviewView, button_data_selection=psbt_review_views.PSBTReviewView.INPUTS),
+            FlowStep(psbt_review_views.PSBTReviewDetailView),
+            FlowStep(psbt_review_views.PSBTReviewDetailView),
+            FlowStep(psbt_review_views.PSBTReviewDetailView, before_run=check_read_only, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(psbt_review_views.PSBTReviewDetailView),
+        ])
+
+    def test_review_seed_selection_does_not_select_signer(self):
+        def load_psbt(view):
+            seed = PSBTTestData.recipient_seed
+            self.controller.storage.seeds.append(seed)
+            psbt = PSBT.from_base64(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_2_INPUTS)
+            root = root_for_seed(seed)
+            key = root.derive([0]).get_public_key()
+            psbt.outputs[0].script_pubkey = script.p2wpkh(key)
+            psbt.outputs[0].bip32_derivations[key] = DerivationPath(root.my_fingerprint, [0])
+            view.decoder.add_data(psbt.to_base64())
+
+        def check_selected_seed(view):
+            assert view.seed_num == 0
+            assert self.controller.psbt_seed is None
+            assert self.controller.psbt_parser is None
+            psbt = self.controller.psbt
+            seed = self.controller.storage.seeds[0]
+            network = self.settings.get_value(SettingsConstants.SETTING__NETWORK)
+            assert not PSBTParser.has_matching_input_fingerprint(psbt, seed, network)
+            assert view._ownership(psbt.outputs[0], psbt.tx.vout[0].script_pubkey) == (
+                f"Matches seed {seed.get_fingerprint(network)}"
+            )
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_psbt),
+            FlowStep(psbt_views.PSBTSelectSeedView, button_data_selection=psbt_views.PSBTSelectSeedView.REVIEW),
+            FlowStep(psbt_review_views.PSBTReviewSelectSeedView, screen_return_value=1),
+            FlowStep(psbt_review_views.PSBTReviewView, button_data_selection=psbt_review_views.PSBTReviewView.OUTPUTS),
+            FlowStep(psbt_review_views.PSBTReviewDetailView, before_run=check_selected_seed),
+        ])
 
     def test_scan_psbt_first_then_correct_seedqr_flow(self):
         """
