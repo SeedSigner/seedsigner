@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: seedsigner 0.8.8\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 19:46+0000\n"
+"POT-Creation-Date: 2026-12-04 20:43+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -246,7 +246,7 @@ msgstr ""
 msgid "Privacy Leak!"
 msgstr ""
 
-#: src/seedsigner/gui/screens/screen.py
+#: src/seedsigner/gui/screens/screen.py src/seedsigner/views/seed_views.py
 msgid "I understand"
 msgstr ""
 
@@ -456,6 +456,38 @@ msgstr ""
 
 #: src/seedsigner/gui/screens/seed_screens.py
 msgid "derivation path"
+msgstr ""
+
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "Bond {year}-{month:02d}"
+msgstr ""
+
+#. A fidelity bond certificate lets a separate (hot) key advertise the bond
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "Bond Certificate"
+msgstr ""
+
+#. The public key that the certificate authorizes to advertise the fidelity
+#. bond
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "delegate key"
+msgstr ""
+
+#. When the fidelity bond certificate stops being valid; variable is an
+#. approximate year and month (e.g. "expires ~2028-11")
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "expires ~{}"
+msgstr ""
+
+#. When the fidelity bond certificate stops being valid
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "expires at"
+msgstr ""
+
+#. Block height at which the certificate stops being valid (e.g. "block
+#. 1,082,592")
+#: src/seedsigner/gui/screens/seed_screens.py
+msgid "block {}"
 msgstr ""
 
 #: src/seedsigner/gui/screens/settings_screens.py
@@ -699,6 +731,10 @@ msgid "Testnet"
 msgstr ""
 
 #: src/seedsigner/models/settings_definition.py
+msgid "Signet"
+msgstr ""
+
+#: src/seedsigner/models/settings_definition.py
 msgid "Regtest"
 msgstr ""
 
@@ -893,7 +929,8 @@ msgstr ""
 msgid "Parsing PSBT..."
 msgstr ""
 
-#: src/seedsigner/views/psbt_views.py src/seedsigner/views/view.py
+#: src/seedsigner/views/psbt_views.py src/seedsigner/views/seed_views.py
+#: src/seedsigner/views/view.py
 msgid "Continue"
 msgstr ""
 
@@ -1161,6 +1198,21 @@ msgstr ""
 msgid "This transaction is missing required data for one of its inputs."
 msgstr ""
 
+#. A fidelity bond is a JoinMarket timelocked deposit
+#: src/seedsigner/views/psbt_views.py src/seedsigner/views/seed_views.py
+msgid "Fidelity Bond"
+msgstr ""
+
+#: src/seedsigner/views/psbt_views.py
+msgid "Can't sign this bond"
+msgstr ""
+
+#. BIP 46 is the standard for timelocked fidelity bond keys; should probably
+#. NOT be translated
+#: src/seedsigner/views/psbt_views.py
+msgid "Only bonds created from this seed's BIP 46 export can be signed."
+msgstr ""
+
 #. Title for one of several OP_RETURN outputs (e.g. "OP_RETURN (#2)").
 #. "OP_RETURN" is a technical term, should probably NOT be translated in most
 #. languages
@@ -1240,7 +1292,8 @@ msgstr ""
 msgid "QRCode is invalid or is a data format not yet supported."
 msgstr ""
 
-#: src/seedsigner/views/scan_views.py src/seedsigner/views/view.py
+#: src/seedsigner/views/scan_views.py src/seedsigner/views/seed_views.py
+#: src/seedsigner/views/view.py
 msgid "Back to Main Menu"
 msgstr ""
 
@@ -1372,6 +1425,10 @@ msgid "Address explorer"
 msgstr ""
 
 #: src/seedsigner/views/seed_views.py
+msgid "Fidelity bond"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
 msgid "Backup seed"
 msgstr ""
 
@@ -1381,6 +1438,46 @@ msgstr ""
 
 #: src/seedsigner/views/seed_views.py
 msgid "Discard seed"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Choose locktime"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Funds will be locked"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Register with JoinMarket NG and test a redemption before funding."
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "No Future Locktimes"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "BIP 46 locktimes are only available through 2099."
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Back to Seed Options"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Bond Year"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Bond Month"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Show QR"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Export registration QR"
 msgstr ""
 
 #: src/seedsigner/views/seed_views.py
@@ -1584,6 +1681,25 @@ msgstr ""
 #. Multisig policy. For a "2 of 3" policy, "threshold" = 2; "n" = 3
 #: src/seedsigner/views/seed_views.py
 msgid "{threshold} of {n}"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Invalid certificate"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "The fidelity bond signing request is not a canonical BIP 46 certificate."
+msgstr ""
+
+#. Warns that a fidelity bond certificate stays valid for an unusually long
+#. time
+#: src/seedsigner/views/seed_views.py
+msgid "Long validity"
+msgstr ""
+
+#. Variable is an approximate year and month (e.g. "2031-06")
+#: src/seedsigner/views/seed_views.py
+msgid "The delegate key can advertise your bond until ~{}."
 msgstr ""
 
 #: src/seedsigner/views/seed_views.py
