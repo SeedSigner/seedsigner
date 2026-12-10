@@ -1,11 +1,13 @@
 from typing import Callable
 from unittest.mock import patch
+import math
 import pytest
 
 # Must import test base before the Controller
 from base import BaseTest, FlowTest, FlowStep
 from base import FlowTestInvalidButtonDataSelectionException
 
+from seedsigner.controller import Controller
 from seedsigner.gui.screens.screen import RET_CODE__BACK_BUTTON, ButtonOption
 from seedsigner.models.settings import Settings, SettingsConstants
 from seedsigner.models.seed import ElectrumSeed, Seed
@@ -42,9 +44,11 @@ class TestSeedFlows(FlowTest):
             FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
             FlowStep(scan_views.ScanView, before_run=load_seed_into_decoder),  # simulate read SeedQR; ret val is ignored
             FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TEXT),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase", is_back_button=True)),
             FlowStep(seed_views.SeedAddPassphraseExitDialogView, button_data_selection=seed_views.SeedAddPassphraseExitDialogView.DISCARD),
             FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TEXT),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase", is_back_button=True)),
             FlowStep(seed_views.SeedAddPassphraseExitDialogView, button_data_selection=seed_views.SeedAddPassphraseExitDialogView.EDIT),
             FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase")),
@@ -53,6 +57,203 @@ class TestSeedFlows(FlowTest):
             FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
             FlowStep(seed_views.SeedOptionsView),
         ])
+
+
+    def test_passphrase_options_menu_flow(self):
+        """
+        Choosing "BIP-39 Passphrase" on the Finalize Seed screen should show a menu
+        offering text entry or 12/24-word mnemonic entry; the text option routes to
+        the existing SeedAddPassphraseView.
+        """
+        mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=mnemonic))
+
+        self.run_sequence([
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TEXT),
+            FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase="muhpassphrase")),
+            FlowStep(seed_views.SeedReviewPassphraseView),
+        ])
+
+
+    def test_passphrase_mnemonic_entry_flow(self):
+        """
+            Entering a valid 12- or 24-word BIP-39 mnemonic as the passphrase should
+            set the space-separated words as the passphrase and end at SeedOptionsView.
+        """
+        def test_with_mnemonic(mnemonic):
+            seed_mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+            self.controller.storage.set_pending_seed(Seed(mnemonic=seed_mnemonic))
+
+            sequence = [
+                FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+                FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TYPE_12WORD if len(mnemonic) == 12 else seed_views.SeedPassphraseOptionsView.TYPE_24WORD),
+            ]
+
+            # Now add each manual word entry step
+            for word in mnemonic:
+                sequence.append(
+                    FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=word)
+                )
+
+            # The 12/24-word passphrase is displayed paginated (6 words/page) followed
+            # by a fingerprint summary page; step through the word pages, then confirm
+            word_pages = math.ceil(len(mnemonic) / seed_views.SeedReviewPassphraseView.WORDS_PER_PAGE)
+            for _ in range(word_pages):
+                sequence.append(
+                    FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.NEXT)
+                )
+
+            sequence += [
+                FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
+                FlowStep(seed_views.SeedOptionsView),
+            ]
+
+            self.run_sequence(sequence)
+
+            # The finalized seed's passphrase must be the space-separated words
+            assert self.controller.storage.seeds[0].passphrase == " ".join(mnemonic)
+
+        # Test data from iancoleman.io; 12- and 24-word mnemonics
+        test_with_mnemonic("tone flat shed cool census soul paddle boy flight fantasy stem social".split())
+
+        BaseTest.reset_controller()
+        self.controller = Controller.get_instance()
+
+        test_with_mnemonic("cotton artefact spy mind wing there echo steak child oak awful host despair online bicycle divorce middle firm diamond rare execute chimney almost hollow".split())
+
+
+    def test_passphrase_mnemonic_review_edit_returns_to_options(self):
+        """
+            Pressing "Edit passphrase" on the fingerprint summary page of a paginated
+            (mnemonic) passphrase review should return to the passphrase options menu
+            (so the user can re-enter word-by-word), not to the text entry view.
+        """
+        mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=mnemonic))
+
+        sequence = [
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TYPE_12WORD),
+        ]
+        for word in mnemonic:
+            sequence.append(FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=word))
+
+        word_pages = math.ceil(len(mnemonic) / seed_views.SeedReviewPassphraseView.WORDS_PER_PAGE)
+        for _ in range(word_pages):
+            sequence.append(FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.NEXT))
+
+        sequence += [
+            FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.EDIT),
+            FlowStep(seed_views.SeedPassphraseOptionsView),
+        ]
+
+        self.run_sequence(sequence)
+
+
+    def test_passphrase_mnemonic_entry_back_discards_flow(self):
+        """
+            Pressing BACK on the first passphrase word should discard the pending
+            passphrase words and return to the passphrase options menu.
+        """
+        mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=mnemonic))
+
+        self.run_sequence([
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TYPE_12WORD),
+            FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=RET_CODE__BACK_BUTTON),
+            FlowStep(seed_views.SeedPassphraseOptionsView),
+        ])
+
+        assert self.controller.storage.pending_passphrase_mnemonic_length == 0
+
+
+    def test_passphrase_mnemonic_invalid_checksum_flow(self):
+        """ Should be able to go back and edit or discard an invalid passphrase mnemonic """
+        seed_mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=seed_mnemonic))
+
+        # Test data from iancoleman.io; valid 12-word mnemonic w/ the last word corrupted
+        passphrase_mnemonic = "blush twice taste dawn feed second opinion lazy thumb play neglect impact".split()
+
+        sequence = [
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TYPE_12WORD),
+        ]
+        for word in passphrase_mnemonic[:-1]:
+            sequence.append(FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=word))
+
+        sequence += [
+            FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value="zoo"),  # But finish with an INVALID checksum word
+            FlowStep(seed_views.SeedPassphraseMnemonicInvalidView, button_data_selection=seed_views.SeedPassphraseMnemonicInvalidView.EDIT),
+        ]
+
+        # Restarts from first word
+        for word in passphrase_mnemonic[:-1]:
+            sequence.append(FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=word))
+
+        sequence += [
+            FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value="zebra"),  # provide yet another invalid checksum word
+            FlowStep(seed_views.SeedPassphraseMnemonicInvalidView, button_data_selection=seed_views.SeedPassphraseMnemonicInvalidView.DISCARD),
+            FlowStep(seed_views.SeedPassphraseOptionsView),
+        ]
+
+        self.run_sequence(sequence)
+
+        assert self.controller.storage.pending_passphrase_mnemonic_length == 0
+
+
+    def test_passphrase_mnemonic_invalid_view_edit_without_words(self):
+        """
+            Editing from the invalid passphrase mnemonic view when there are NO pending
+            passphrase words (e.g. a stale re-exposed view) should route back to the
+            passphrase options menu rather than crash on the empty pending list.
+        """
+        mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=mnemonic))
+
+        # Simulate the stale state: nothing pending to edit
+        self.controller.storage.discard_pending_passphrase_mnemonic()
+        assert self.controller.storage.pending_passphrase_mnemonic_length == 0
+
+        self.run_sequence([
+            FlowStep(seed_views.SeedPassphraseMnemonicInvalidView, button_data_selection=seed_views.SeedPassphraseMnemonicInvalidView.EDIT),
+            FlowStep(seed_views.SeedPassphraseOptionsView),
+        ])
+
+
+    def test_passphrase_mnemonic_invalid_stale_path_flow(self):
+        """
+            Full stale-path: after a checksum failure, EDITing back to word 1 and pressing
+            BACK discards the pending words and re-exposes the stale invalid view. Editing
+            from that stale view (empty pending state) must route to the options menu, not
+            crash.
+        """
+        seed_mnemonic = "tone flat shed cool census soul paddle boy flight fantasy stem social".split()
+        self.controller.storage.set_pending_seed(Seed(mnemonic=seed_mnemonic))
+
+        # Test data from iancoleman.io; valid 12-word mnemonic w/ the last word corrupted
+        passphrase_mnemonic = "blush twice taste dawn feed second opinion lazy thumb play neglect impact".split()
+
+        sequence = [
+            FlowStep(seed_views.SeedFinalizeView, button_data_selection=seed_views.SeedFinalizeView.PASSPHRASE),
+            FlowStep(seed_views.SeedPassphraseOptionsView, button_data_selection=seed_views.SeedPassphraseOptionsView.TYPE_12WORD),
+        ]
+        for word in passphrase_mnemonic[:-1]:
+            sequence.append(FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=word))
+
+        sequence += [
+            FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value="zoo"),  # invalid checksum
+            FlowStep(seed_views.SeedPassphraseMnemonicInvalidView, button_data_selection=seed_views.SeedPassphraseMnemonicInvalidView.EDIT),
+            FlowStep(seed_views.SeedPassphraseMnemonicEntryView, screen_return_value=RET_CODE__BACK_BUTTON),  # word 1 BACK -> discards + re-exposes stale invalid view
+            FlowStep(seed_views.SeedPassphraseMnemonicInvalidView, button_data_selection=seed_views.SeedPassphraseMnemonicInvalidView.EDIT),  # stale invalid view, empty pending state
+            FlowStep(seed_views.SeedPassphraseOptionsView),
+        ]
+
+        self.run_sequence(sequence)
+
+        assert self.controller.storage.pending_passphrase_mnemonic_length == 0
 
 
     def test_mnemonic_entry_flow(self):
@@ -148,6 +349,7 @@ class TestSeedFlows(FlowTest):
                 if custom_extension:
                     sequence += [
                         FlowStep(seed_views.SeedFinalizeView, screen_return_value=1),  # The passphrase / custom extension button is dynamic so there's no constant to refer to here
+                        FlowStep(seed_views.SeedPassphraseOptionsView, screen_return_value=0),  # raw index: 0 = "Enter passphrase" (text)
                         FlowStep(seed_views.SeedAddPassphraseView, screen_return_value=dict(passphrase=custom_extension)),  # This is a one-off oddity where the Screen returns dict instead of int | str
                         FlowStep(seed_views.SeedReviewPassphraseView, button_data_selection=seed_views.SeedReviewPassphraseView.DONE),
                         FlowStep(seed_views.SeedOptionsView),
