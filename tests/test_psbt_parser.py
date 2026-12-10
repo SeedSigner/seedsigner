@@ -325,6 +325,36 @@ class TestPSBTParser:
                 assert PSBTParser.sig_count(psbt) == 3
 
 
+    def test_trim_keeps_psbt_version(self):
+        """
+        PSBTParser.trim should return the same PSBT version it was given: v0 stays v0 and v2
+        stays v2. Bitcoin Core 32 creates PSBTv2 by default and its `combinepsbt` rejects a v0
+        reply to a v2 original, so returning v0 breaks the round trip.
+        """
+        output = create_output(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_RECEIVE, 100_000)
+        for version in (None, 2):
+            psbt: PSBT = PSBT.parse(a2b_base64(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_1_INPUT))
+            psbt.outputs.append(output)
+            if version == 2:
+                # Re-encode the fixture as PSBTv2
+                psbt.version = 2
+                psbt = PSBT.parse(psbt.serialize())
+                assert psbt.version == 2
+            txid = psbt.tx.txid()
+
+            psbt.sign_with(bip32.HDKey.from_seed(self.seed.seed_bytes))
+            trimmed = PSBTParser.trim(psbt)
+
+            assert trimmed.version == psbt.version
+            assert trimmed.tx.txid() == txid
+            assert PSBTParser.sig_count(trimmed) == 1
+
+            # The trimmed PSBT survives a serialize/parse round trip as the same version
+            reparsed = PSBT.parse(trimmed.serialize())
+            assert reparsed.version == psbt.version
+            assert reparsed.tx.txid() == txid
+
+
     def test_verify_multisig_output(self):
         """
         PSBTParser should correctly verify multisig change and self-transfer outputs against the
