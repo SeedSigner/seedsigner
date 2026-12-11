@@ -1,5 +1,11 @@
 import pytest
 
+from binascii import a2b_base64
+from embit import bip39
+from embit.ec import PublicKey, SchnorrSig
+from embit.script import Script, Witness
+from io import BytesIO
+
 from seedsigner.models.settings_definition import SettingsConstants as SC
 from seedsigner.helpers import embit_utils
 
@@ -512,3 +518,53 @@ def test_parse_derivation_path():
             assert actual_result["index"] == expected_result[3]
         else:
             assert actual_result["index"] == int(derivation_path.split("/")[-1])
+
+
+
+def _bip322_p2tr_verifies(address: str, signature: str, msg: bytes) -> bool:
+    script_pubkey = Script.from_address(address)
+    sig = Witness.read_from(BytesIO(a2b_base64(signature))).items[0]
+    sighash = embit_utils.bip322_to_sign(msg, script_pubkey).sighash_taproot(0, [script_pubkey], [0], sighash=sig[64] if len(sig) == 65 else 0)
+    return PublicKey.from_xonly(script_pubkey.data[2:]).schnorr_verify(SchnorrSig.parse(sig[:64]), sighash)
+
+
+
+def test_bip322_to_sign():
+    """
+    The to_spend and to_sign txids should match the BIP-322 test vectors.
+    """
+    script_pubkey = Script.from_address("bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l")
+
+    to_sign = embit_utils.bip322_to_sign(b"", script_pubkey)
+    assert to_sign.vin[0].txid.hex() == "c5680aa69bb8d860bf82d4e9cd3504b55dde018de765a91bb566283c545a99a7"
+    assert to_sign.txid().hex() == "1e9654e951a5ba44c8604c4de6c67fd78a27e81dcadcfe1edf638ba3aaebaed6"
+
+    to_sign = embit_utils.bip322_to_sign(b"Hello World", script_pubkey)
+    assert to_sign.vin[0].txid.hex() == "b79d196740ad5217771c1098fc4a4b51e0535c32236c71f1ea4d61a2d603352b"
+    assert to_sign.txid().hex() == "88737ae86f2077145f93cc4b153ae9a1cb8d56afa511988c149c5c8c9d93bddf"
+
+    # BIP-322 p2tr test vector
+    assert _bip322_p2tr_verifies(
+        "bc1ppv609nr0vr25u07u95waq5lucwfm6tde4nydujnu8npg4q75mr5sxq8lt3",
+        "AUHd69PrJQEv+oKTfZ8l+WROBHuy9HKrbFCJu7U1iK2iiEy1vMU5EfMtjc+VSHM7aU0SDbak5IUZRVno2P5mjSafAQ==",
+        b"Hello World",
+    )
+
+
+
+def test_sign_message_bip322():
+    """
+    Should sign for the BIP-86 address at the derivation path, not the internal key.
+    """
+    seed_bytes = bip39.mnemonic_to_seed("abandon " * 11 + "about")
+
+    # BIP-86 test vector: first receive address
+    address = "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"
+    signature = embit_utils.sign_message_bip322(seed_bytes, "m/86h/0h/0h/0/0", b"Hello World")
+
+    assert len(a2b_base64(signature)) == 66
+    assert _bip322_p2tr_verifies(address, signature, b"Hello World")
+    assert not _bip322_p2tr_verifies(address, signature, b"Hello World!")
+
+    signature = embit_utils.sign_message_bip322(seed_bytes, "m/86h/0h/0h/0/1", b"Hello World")
+    assert not _bip322_p2tr_verifies(address, signature, b"Hello World")

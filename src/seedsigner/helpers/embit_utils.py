@@ -7,6 +7,8 @@ from embit import bip32, compact, ec
 from embit.bip32 import HDKey
 from embit.descriptor import Descriptor
 from embit.networks import NETWORKS
+from embit.script import Script, Witness, p2tr
+from embit.transaction import Transaction, TransactionInput, TransactionOutput
 from embit.util import secp256k1
 
 
@@ -247,3 +249,39 @@ def sign_message(seed_bytes: bytes, derivation: str, msg: bytes, compressed: boo
     flag = bytes([27 + flag + c])
     ser = flag + secp256k1.ecdsa_signature_serialize_compact(sig._sig)
     return b2a_base64(ser).strip().decode()
+
+
+
+def bip322_to_sign(msg: bytes, script_pubkey: Script) -> Transaction:
+    """
+    Builds the BIP-322 virtual to_spend tx for `msg` and returns the to_sign tx that
+    spends it.
+    """
+    tag = sha256(b"BIP0322-signed-message").digest()
+    msg_hash = sha256(tag + tag + msg).digest()
+
+    to_spend = Transaction(
+        version=0,
+        vin=[TransactionInput(b"\x00" * 32, 0xFFFFFFFF, script_sig=Script(b"\x00\x20" + msg_hash), sequence=0)],
+        vout=[TransactionOutput(0, script_pubkey)],
+    )
+    return Transaction(
+        version=0,
+        vin=[TransactionInput(to_spend.txid(), 0, sequence=0)],
+        vout=[TransactionOutput(0, Script(b"\x6a"))],
+    )
+
+
+
+def sign_message_bip322(seed_bytes: bytes, derivation: str, msg: bytes) -> str:
+    """
+    BIP-322 "simple" signature for a single sig taproot (BIP-86) address.
+
+    BIP-137 has no header for taproot, and an ecdsa signature from the internal key
+    doesn't prove the tweaked output key that the address actually commits to.
+    """
+    prv = bip32.HDKey.from_seed(seed_bytes).derive(derivation).key
+    script_pubkey = p2tr(prv.get_public_key())
+    sighash = bip322_to_sign(msg, script_pubkey).sighash_taproot(0, [script_pubkey], [0])
+    sig = prv.taproot_tweak().schnorr_sign(sighash).serialize()
+    return b2a_base64(Witness([sig]).serialize()).strip().decode()
