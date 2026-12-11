@@ -2329,7 +2329,10 @@ class SeedSignMessageSignedMessageQRView(View):
         derivation_path = data["derivation_path"]
         message: str = data["message"]
 
-        self.signed_message = embit_utils.sign_message(seed_bytes=self.seed.seed_bytes, derivation=derivation_path, msg=message.encode())
+        if data["addr_format"]["script_type"] == SettingsConstants.TAPROOT:
+            self.signed_message = embit_utils.sign_message_bip322(seed_bytes=self.seed.seed_bytes, derivation=derivation_path, msg=message.encode())
+        else:
+            self.signed_message = embit_utils.sign_message(seed_bytes=self.seed.seed_bytes, derivation=derivation_path, msg=message.encode())
 
 
     def run(self):
