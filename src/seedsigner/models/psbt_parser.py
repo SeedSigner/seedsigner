@@ -1361,7 +1361,10 @@ class PSBTParser():
 
     @staticmethod
     def trim(tx):
-        trimmed_psbt = psbt.PSBT(tx.tx)
+        # Keep the incoming PSBT version. Bitcoin Core 32 creates PSBTv2 by default, and its
+        # `combinepsbt` rejects a v0 reply to a v2 original as "PSBTs not compatible
+        # (different transactions)", even though the signatures are valid.
+        trimmed_psbt = psbt.PSBT(tx.tx, version=tx.version)
         for i, inp in enumerate(tx.inputs):
             if inp.final_scriptwitness:
                 # Taproot sign; trim to only final_scriptwitness
