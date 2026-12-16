@@ -570,6 +570,29 @@ class SeedWordsBackupTestPromptScreen(ButtonListScreen):
 
 
 
+class _CustomDerivationButtons:
+    """Map the upper-right button to keyboard confirm on this screen only."""
+
+    def __init__(self, buttons, top_nav):
+        self.buttons = buttons
+        self.top_nav = top_nav
+
+    def __getattr__(self, name):
+        return getattr(self.buttons, name)
+
+    def wait_for(self, keys):
+        # Don't turn the side button into a Back action when navigation has
+        # focus. Only the joystick should select the top navigation button.
+        if self.top_nav.is_selected:
+            return self.buttons.wait_for(keys)
+
+        key = self.buttons.wait_for([*keys, HardwareButtonsConstants.KEY1])
+        if key == HardwareButtonsConstants.KEY1:
+            return HardwareButtonsConstants.KEY_PRESS
+        return key
+
+
+
 @dataclass
 class SeedExportXpubCustomDerivationScreen(KeyboardScreen):
     def __post_init__(self):
@@ -584,6 +607,19 @@ class SeedExportXpubCustomDerivationScreen(KeyboardScreen):
         self.custom_additional_keys = [Keyboard.KEY_BACKSPACE_6]
 
         super().__post_init__()
+
+        # Put Add in the upper part of the side-button panel, below the
+        # full-width path field so that the field cannot cover the icon.
+        self.components.append(IconButton(
+            icon_name=SeedSignerIconConstants.PLUS,
+            width=self.save_button.width,
+            screen_x=self.save_button.screen_x,
+            screen_y=max(
+                self.text_entry_display.rect[3] + GUIConstants.COMPONENT_PADDING,
+                self.canvas_height - self.save_button.screen_y - self.save_button.height,
+            ),
+        ))
+        self.hw_inputs = _CustomDerivationButtons(self.hw_inputs, self.top_nav)
 
 
 
