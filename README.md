@@ -131,7 +131,7 @@ Note: If you have physically removed the WiFi component from your board, you wil
 [The Signature of the manifest file](https://github.com/SeedSigner/seedsigner/releases/download/0.8.8/seedsigner.0.8.8.sha256.txt.sig)
 
 
-Users familiar with older versions of the SeedSigner software might be surprised with how fast their software downloads now are, because since version 0.6.0 the software image files are now 100x smaller! Each image file is now under 42 Megabytes so your downloads and verifications will be very quick now (and might even seem *too* quick)!  
+Users familiar with older versions of the SeedSigner software might be surprised with how fast their software downloads now are, because since version 0.6.0 the software image files are now 100x smaller! Each image file is now under 60 Megabytes so your downloads and verifications will be very quick now (and might even seem *too* quick)!  
 
 Once the files have all finished downloading, follow the steps below to verify the download before continuing on to write the software onto a MicroSD card. Next, insert the MicroSD into your assembled hardware and connect the USB power. Allow about 45 seconds for our logo to appear, and then you can begin using your SeedSigner! 
 
@@ -158,14 +158,15 @@ The result should confirm that 1 key was *either* imported or updated. *Ignore* 
 
 ![SS - Fetchkeys-Keybase PubKey import with Fingerprint shown (New import or update of the key)v3-100pct](https://user-images.githubusercontent.com/91296549/221334414-adc3616c-462e-490e-8492-3dfee367d13a.jpg)  
 
-Next, you will run the *verify* command on the signature (.sig) file. (*Verify* must be run from inside the same folder that you downloaded the files into earlier.)   
+Next, you will run the *verify* command on the signature (.sig) file. (*Verify* must be run from inside the same folder that you downloaded the files into earlier.)  
+Note that we now include *both* filenames in the verify command, so gpg checks the specific manifest file you downloaded. 
 ```
 gpg --verify seedsigner.0.8.8.sha256.txt.sig seedsigner.0.8.8.sha256.txt
 ```
 
 When the verify command completes successfully, it should display output like this:
 <BR>
-![SS - Verify Command - GPG on Linux - Masked_v4-100pct](https://user-images.githubusercontent.com/91296549/221334135-8ad1f1af-26d2-429a-91ce-ad41703ed38c.jpg)  
+<img width="1059" height="166" src="https://github.com/user-attachments/assets/6052a8ea-0394-4c5f-ae5a-9fe08ebb62ef" />
 The result must display "**Good signature**".  Ignore any email addresses - *only*  matching Key fingerprints count here. Stop immediately if it displays "*Bad signature*"!
 <BR> 
 
