@@ -266,6 +266,18 @@ class PSBTUnverifiableMixedInputBasePathsError(PSBTVerificationError):
     pass
 
 
+class PSBTMixedInputPoliciesError(PSBTVerificationError):
+    """
+    The psbt's inputs do not all resolve to the same policy: they differ in script type
+    or, for multisig, in m-of-n or cosigners.
+
+    An honest collaborative spend (e.g. a BIP-78 payjoin whose other party spends from a
+    different script type) can produce this, so we do not treat it as an attack. But the
+    parse derives a single wallet policy from the inputs, so we disallow it regardless.
+    """
+    pass
+
+
 class PSBTSeedCannotSignError(PSBTVerificationError):
     """
     The selected seed holds no key that could sign any input.
@@ -532,9 +544,7 @@ class PSBTParser():
           4. _parse_inputs: determines which inputs this seed can sign, and the wallet
              policy. An input's claims on this seed are verified. Each verified claim must
              also be a key that the input's committed script uses. Every input must
-             resolve to the same policy otherwise a RuntimeError is raised (TODO: replace
-             the RuntimeError with a PSBTVerificationError subclass so the View can
-             deliberately catch this scenario and route accordingly).
+             resolve to the same policy otherwise PSBTMixedInputPoliciesError is raised.
 
              A policy is one of:
                - single-sig: the script type alone. Says nothing about keys.
@@ -764,7 +774,7 @@ class PSBTParser():
         Verifies each input's claims on this seed and determines the wallet policy.
         Perceived attacks are raised immediately. Milder errors are held; processing of
         the inputs continues uninterrupted. Every input must resolve to the same policy,
-        otherwise a RuntimeError is raised.
+        otherwise PSBTMixedInputPoliciesError is raised.
 
         First we re-derive each key the input claims for our seed, which confirms that the
         key is ours. But the script an input commits to is what decides who can spend it;
@@ -811,7 +821,7 @@ class PSBTParser():
                     # every input to share one policy rejects a collaborative spend whose
                     # other party spends from a different script type or multisig wallet,
                     # which is allowed by BIP-174 and BIP-78.
-                    raise RuntimeError("Mixed inputs in the transaction")
+                    raise PSBTMixedInputPoliciesError("Mixed inputs in the transaction")
 
             # Now check each verified claim against the input's committed script. We read
             # the entries from the input's own maps so that each taproot entry's leaf

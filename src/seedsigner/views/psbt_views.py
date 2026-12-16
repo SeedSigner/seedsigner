@@ -6,7 +6,8 @@ from seedsigner.models.psbt_parser import (PSBTChangeDerivationPathError,
     PSBTExtraneousInputScriptError, PSBTInputAmountVerificationError,
     PSBTInputOwnershipClaimError, PSBTInputOwnershipContradictionError,
     PSBTInputScriptMismatchError, PSBTMalformedOpReturnError, PSBTMissingInputScriptError,
-    PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError, PSBTNegativeFeeError,
+    PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError,
+    PSBTMixedInputPoliciesError, PSBTNegativeFeeError,
     PSBTOutputOwnershipClaimError, PSBTOutputOwnershipContradictionError, PSBTParser,
     PSBTSeedCannotSignError, PSBTSurplusDerivationPathsError,
     PSBTUnsortedMultisigKeysError, PSBTUnsupportedDerivationPathError,
@@ -184,6 +185,10 @@ class PSBTOverviewView(View):
 
             except PSBTUnverifiableMixedInputBasePathsError:
                 self.set_redirect(Destination(PSBTUnverifiableMixedInputBasePathsView, clear_history=True))
+                return
+
+            except PSBTMixedInputPoliciesError:
+                self.set_redirect(Destination(PSBTMixedInputPoliciesView, clear_history=True))
                 return
 
             except PSBTUnsortedMultisigKeysError:
@@ -1083,6 +1088,33 @@ class PSBTUnverifiableMixedInputBasePathsView(View):
         # Set clear_history to disable returning via BACK button.
         return Destination(MainMenuView, clear_history=True)
 
+
+
+class PSBTMixedInputPoliciesView(View):
+    """
+    Reached when the psbt's inputs do not all share the same script type and, for
+    multisig, the same m-of-n and cosigners (see PSBTMixedInputPoliciesError).
+
+    An honest collaborative spend can produce this, so it is not treated as an attack.
+    We do not allow the user to continue, but only give this the "Warning" level.
+    """
+    DISCARD = ButtonOption("Discard transaction")
+
+    def run(self):
+        self.run_screen(
+            WarningScreen,
+            title=_("Transaction Problem"),
+            status_headline=None,
+            # TRANSLATOR_NOTE: The transaction's inputs come from different types of wallets (e.g. different address types, or different multisig setups). SeedSigner can only verify a transaction whose inputs all share one wallet type.
+            text=_("Inputs from different wallet types are not supported."),
+            button_data=[self.DISCARD],
+            show_back_button=False,
+        )
+
+        # We're done with this PSBT. Route back to MainMenuView, which clears all
+        # ephemeral data (except in-memory seeds).
+        # Set clear_history to disable returning via BACK button.
+        return Destination(MainMenuView, clear_history=True)
 
 
 class PSBTUnsortedMultisigKeysView(View):
