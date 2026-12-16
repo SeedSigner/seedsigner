@@ -1,3 +1,4 @@
+import json
 from typing import Callable
 from unittest.mock import patch
 import pytest
@@ -869,3 +870,65 @@ class TestMessageSigningFlows(FlowTest):
         ])
 
         assert self.controller.sign_message_data is None
+
+
+
+class TestScanWalletDescriptorFlows(FlowTest):
+    # A valid 2-of-3 testnet descriptor
+    VALID_DESCRIPTOR = "wsh(sortedmulti(2,[0fb882ff/48h/1h/0h/2h]tpubDF3QYaRazZ44jHz3jaSPRGCLVYj7D8j4mVVUTCr3CHsfuvoV2Z73eTcvHc8sP3Dj58yEfkG57iBpKTuHv3dNAUcFufCxx26SAbrWque5gts/{0,1}/*,[03cd0a2b/48h/1h/0h/2h]tpubDEPEYgTj1ddmZqDdpiq5Gjttx3CnNSFppSaUa5eHAUVNMD2FE1ihGA2EMP92mzmSUGJsTAgMhBTACd9xsRDB5K4GKJH8RzbRuFUrmVVLR15/{0,1}/*,[0f889044/48h/1h/0h/2h]tpubDFQDKbH2mDqNDPNaUVxM6R5mHhzC4u5F6mNnUkCf6gBMbcENMQ1ZGFLZc3QwgdEv2f34wkTvLMG5kD8AZEZRhat1HQDj42eVxQSxbcqxn31/{0,1}/*))"
+
+
+    @staticmethod
+    def specter_wallet_json(descriptor: str) -> str:
+        """ A Specter Desktop wallet export, as scanned from its single-frame QR """
+        return json.dumps({"label": "Test wallet", "blockheight": 0, "descriptor": descriptor})
+
+
+    def test_malformed_specter_wallet_descriptor_qr_flow(self):
+        """
+        A Specter wallet export QR is only checked for valid JSON with a "descriptor"
+        field; the descriptor itself isn't validated until ScanView parses it. A
+        malformed descriptor (e.g. a mistyped key or truncated data) should route to
+        ScanInvalidQRTypeView instead of raising an unhandled exception.
+        """
+        malformed_descriptors = [
+            # One mistyped xpub char (fails the xpub's base58 checksum)
+            self.VALID_DESCRIPTOR.replace("tpubDF3QYaRazZ44", "tpubDF3QYaRazZ45"),
+
+            # Truncated
+            self.VALID_DESCRIPTOR[:80],
+
+            # Not a descriptor at all
+            "I like sortedmulti a lot",
+        ]
+
+        for malformed_descriptor in malformed_descriptors:
+            def load_malformed_descriptor(view: scan_views.ScanView):
+                view.decoder.add_data(self.specter_wallet_json(malformed_descriptor))
+
+            self.run_sequence([
+                FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+                FlowStep(scan_views.ScanView, before_run=load_malformed_descriptor),  # simulate read wallet QR; ret val is ignored
+                FlowStep(scan_views.ScanInvalidQRTypeView),
+                FlowStep(MainMenuView),
+            ])
+
+            assert self.controller.multisig_wallet_descriptor is None
+            assert self.controller.resume_main_flow is None
+
+
+    def test_valid_specter_wallet_descriptor_qr_flow(self):
+        """
+        A Specter wallet export QR with a valid multisig descriptor should still route
+        to the descriptor verification View.
+        """
+        def load_valid_descriptor(view: scan_views.ScanView):
+            view.decoder.add_data(self.specter_wallet_json(self.VALID_DESCRIPTOR))
+
+        self.run_sequence([
+            FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+            FlowStep(scan_views.ScanView, before_run=load_valid_descriptor),  # simulate read wallet QR; ret val is ignored
+            FlowStep(seed_views.VerifyMultisigWalletDescriptorView),
+        ])
+
+        assert self.controller.multisig_wallet_descriptor is not None
