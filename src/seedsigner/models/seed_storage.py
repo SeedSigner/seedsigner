@@ -10,6 +10,7 @@ class SeedStorage:
         self.pending_seed: Seed = None
         self._pending_mnemonic: List[str] = []
         self._pending_is_electrum : bool = False
+        self._pending_passphrase_mnemonic: List[str] = []
 
 
     def set_pending_seed(self, seed: Seed):
@@ -101,3 +102,38 @@ class SeedStorage:
     def discard_pending_mnemonic(self):
         self._pending_mnemonic = []
         self._pending_is_electrum = False
+
+    @property
+    def pending_passphrase_mnemonic(self) -> List[str]:
+        # Always return a copy so that the internal List can't be altered
+        return list(self._pending_passphrase_mnemonic)
+
+
+    @property
+    def pending_passphrase_mnemonic_length(self) -> int:
+        return len(self._pending_passphrase_mnemonic)
+
+
+    def init_pending_passphrase_mnemonic(self, num_words:int = 12):
+        self._pending_passphrase_mnemonic = [None] * num_words
+
+
+    def update_pending_passphrase_mnemonic(self, word: str, index: int):
+        """
+        Replaces the nth word in the pending passphrase mnemonic.
+
+        * may specify a negative `index` (e.g. -1 is the last word).
+        """
+        if index >= len(self._pending_passphrase_mnemonic):
+            raise Exception(f"index {index} is too high")
+        self._pending_passphrase_mnemonic[index] = word
+
+
+    def get_pending_passphrase_mnemonic_word(self, index: int) -> str:
+        if index < len(self._pending_passphrase_mnemonic):
+            return self._pending_passphrase_mnemonic[index]
+        return None
+
+
+    def discard_pending_passphrase_mnemonic(self):
+        self._pending_passphrase_mnemonic = []

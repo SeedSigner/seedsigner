@@ -1054,6 +1054,9 @@ class SeedReviewPassphraseScreen(ButtonListScreen):
     fingerprint_without: str = None
     fingerprint_with: str = None
     passphrase: str = None
+    page_index: int = 0
+    num_pages: int = 1
+    is_summary_page: bool = False
 
     def __post_init__(self):
         # Customize defaults
@@ -1062,21 +1065,123 @@ class SeedReviewPassphraseScreen(ButtonListScreen):
 
         super().__post_init__()
 
-        self.components.append(IconTextLine(
-            icon_name=SeedSignerIconConstants.FINGERPRINT,
-            icon_color=GUIConstants.INFO_COLOR,
-            # TRANSLATOR_NOTE: Describes the effect of applying a BIP-39 passphrase; it changes the seed's fingerprint
-            label_text=_("changes fingerprint"),
-            value_text=f"{self.fingerprint_without} >> {self.fingerprint_with}",
-            is_text_centered=True,
-            screen_y = self.buttons[0].screen_y - GUIConstants.COMPONENT_PADDING - int(GUIConstants.get_body_font_size()*2.5)
-        ))
+        max_font_size = GUIConstants.get_top_nav_title_font_size() + 8
+        min_font_size = GUIConstants.get_top_nav_title_font_size() - 4
+        font_size = max_font_size
+
+        if self.num_pages > 1 and self.is_summary_page:
+            # Final page: no words; just the fingerprint change, displayed in the body
+            # area (no bottom fingerprint line, so nothing can overlap it).
+            body_height = self.buttons[0].screen_y - self.top_nav.height - GUIConstants.COMPONENT_PADDING
+            fpr_text = f"{self.fingerprint_without} >> {self.fingerprint_with}"
+
+            for size in range(max_font_size, min_font_size - 1, -2):
+                font = Fonts.get_font(font_name=GUIConstants.FIXED_WIDTH_FONT_NAME, size=size)
+                left, top, right, bottom  = font.getbbox("X")
+                char_width = right - left
+                if char_width * len(fpr_text) <= self.canvas_width - 2*GUIConstants.EDGE_PADDING:
+                    font_size = size
+                    break
+
+            spacing = int(GUIConstants.get_body_font_size() * 1.8)
+            block_height = 2 * spacing + int(GUIConstants.get_body_font_size() * 1.5)
+            screen_y = self.top_nav.height + int((body_height - block_height) / 2)
+
+            self.components.append(TextArea(
+                text=f"{self.page_index + 1}/{self.num_pages}",
+                font_color=GUIConstants.LABEL_FONT_COLOR,
+                is_text_centered=True,
+                screen_y=screen_y,
+            ))
+            screen_y += spacing
+            self.components.append(TextArea(
+                # TRANSLATOR_NOTE: Describes the effect of applying a BIP-39 passphrase; it changes the seed's fingerprint
+                text=_("changes fingerprint"),
+                font_color=GUIConstants.INFO_COLOR,
+                is_text_centered=True,
+                screen_y=screen_y,
+            ))
+            screen_y += spacing
+            self.components.append(TextArea(
+                text=fpr_text,
+                font_name=GUIConstants.FIXED_WIDTH_FONT_NAME,
+                font_size=font_size,
+                font_color=GUIConstants.BODY_FONT_COLOR,
+                is_text_centered=True,
+                screen_y=screen_y,
+            ))
+            return
+
+        if self.num_pages == 1:
+            # Single-view mode: passphrase block above the bottom fingerprint line.
+            self.components.append(IconTextLine(
+                icon_name=SeedSignerIconConstants.FINGERPRINT,
+                icon_color=GUIConstants.INFO_COLOR,
+                # TRANSLATOR_NOTE: Describes the effect of applying a BIP-39 passphrase; it changes the seed's fingerprint
+                label_text=_("changes fingerprint"),
+                value_text=f"{self.fingerprint_without} >> {self.fingerprint_with}",
+                is_text_centered=True,
+                screen_y = self.buttons[0].screen_y - GUIConstants.COMPONENT_PADDING - int(GUIConstants.get_body_font_size()*2.5)
+            ))
+            available_height = self.components[-1].screen_y - self.top_nav.height + GUIConstants.COMPONENT_PADDING
+        else:
+            # Word pages: no bottom fingerprint line; the summary page shows it.
+            available_height = self.buttons[0].screen_y - self.top_nav.height - GUIConstants.COMPONENT_PADDING
+
+        font_size = max_font_size
+
+        if self.num_pages > 1:
+            # Paginated display of a multi-word (mnemonic) passphrase; one word per line.
+            # The last page is the summary page, so the words span `num_pages - 1` pages.
+            words = self.passphrase.split()
+            words_per_page = math.ceil(len(words) / (self.num_pages - 1))
+            page_words = words[self.page_index * words_per_page : (self.page_index + 1) * words_per_page]
+
+            # Every word page has the same single-button layout, so one font size fits
+            # everywhere. Keep a margin above the button list (glyphs descend below
+            # their tight bbox).
+            fit_height = available_height - 2 * GUIConstants.COMPONENT_PADDING
+
+            found_solution = False
+            for font_size in range(max_font_size, min_font_size - 1, -2):
+                if found_solution:
+                    break
+                font = Fonts.get_font(font_name=GUIConstants.FIXED_WIDTH_FONT_NAME, size=font_size)
+                left, top, right, bottom  = font.getbbox("X")
+                char_width, char_height = right - left, bottom - top
+
+                # Page indicator line + one line per word
+                if char_width * max(len(word) for word in page_words) <= self.canvas_width - 2*GUIConstants.EDGE_PADDING:
+                    if (len(page_words) + 1) * char_height <= fit_height:
+                        found_solution = True
+                        break
+
+            block_height = (len(page_words) + 1) * char_height
+            screen_y = self.top_nav.height + int((available_height - block_height)/2) - GUIConstants.COMPONENT_PADDING
+            self.components.append(TextArea(
+                text=f"{self.page_index + 1}/{self.num_pages}",
+                font_color=GUIConstants.LABEL_FONT_COLOR,
+                is_text_centered=True,
+                screen_y=screen_y,
+            ))
+            screen_y += char_height + 2
+
+            for word in page_words:
+                self.components.append(TextArea(
+                    text=word,
+                    font_name=GUIConstants.FIXED_WIDTH_FONT_NAME,
+                    font_size=font_size,
+                    font_color="orange",
+                    is_text_centered=True,
+                    screen_y=screen_y,
+                ))
+                screen_y += char_height + 2
+
+            return
 
         if self.passphrase != self.passphrase.strip() or "  " in self.passphrase:
             self.passphrase = self.passphrase.replace(" ", "\u2589")
-        available_height = self.components[-1].screen_y - self.top_nav.height + GUIConstants.COMPONENT_PADDING
-        max_font_size = GUIConstants.get_top_nav_title_font_size() + 8
-        min_font_size = GUIConstants.get_top_nav_title_font_size() - 4
+
         font_size = max_font_size
         max_lines = 3
         passphrase = [self.passphrase]

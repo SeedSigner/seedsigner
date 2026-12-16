@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: seedsigner 0.8.8\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-29 19:46+0000\n"
+"POT-Creation-Date: 2026-12-10 11:55+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1340,6 +1340,31 @@ msgstr ""
 
 #: src/seedsigner/views/seed_views.py
 msgid "You have not entered a passphrase yet."
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Enter passphrase"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Enter 12 words"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Enter 24 words"
+msgstr ""
+
+#. Inserts the word number (e.g. "Word #6")
+#: src/seedsigner/views/seed_views.py
+msgid "Word #{}"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Invalid Passphrase!"
+msgstr ""
+
+#: src/seedsigner/views/seed_views.py
+msgid "Checksum failure; not a valid BIP-39 mnemonic."
 msgstr ""
 
 #: src/seedsigner/views/seed_views.py
