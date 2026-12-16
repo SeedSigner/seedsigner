@@ -526,9 +526,9 @@ class PSBTMathScreen(ButtonListScreen):
             self.change_amount = f"{self.change_amount:,.8f}"
             self.burn_amount = f"{self.burn_amount:,.8f}"
 
-            # Note: We keep the fee denominated in sats; just left pad it so it still
-            # lines up properly.
-            self.fee_amount = f"{self.fee_amount:10}"
+            # Keep every term in BTC so the displayed equation can be reconciled.
+            fee_btc, fee_sats = divmod(self.fee_amount, 100_000_000)
+            self.fee_amount = f"{fee_btc:,}.{fee_sats:08d}"
         else:
             denomination = _("sats")
             self.input_amount = f"{self.input_amount:,}"
