@@ -573,6 +573,7 @@ class TestSeedEntryBackFlows(FlowTest):
 class TestMessageSigningFlows(FlowTest):
     MAINNET_DERIVATION_PATH = "m/84h/0h/0h/0/0"
     TESTNET_DERIVATION_PATH = "m/84h/1h/0h/0/0"
+    TAPROOT_DERIVATION_PATH = "m/86h/0h/0h/0/0"
     CUSTOM_DERIVATION_PATH = "m/99h/0/0"
     SHORT_MESSAGE = "I attest that I control this bitcoin address blah blah blah"
     NO_WHITESPACE_MESSAGE = """{"height":841407,"lightning_bolt12":"lno1xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}"""
@@ -715,6 +716,43 @@ class TestMessageSigningFlows(FlowTest):
             FlowStep(seed_views.SeedSignMessageSignedMessageQRView, screen_return_value=0),
             FlowStep(MainMenuView),
         ])
+
+
+    def test_sign_message_signature_format_flow(self):
+        """
+        Should sign taproot addresses with BIP-322 and all other single sig addresses
+        with the legacy (BIP-137 style) format.
+        """
+        from seedsigner.helpers import embit_utils
+
+        self.settings.set_value(SettingsConstants.SETTING__MESSAGE_SIGNING, SettingsConstants.OPTION__ENABLED)
+        self.load_finalized_seed()
+        seed = self.controller.storage.seeds[0]
+
+        for derivation_path, sign in [
+            (self.TAPROOT_DERIVATION_PATH, embit_utils.sign_message_bip322),
+            (self.MAINNET_DERIVATION_PATH, embit_utils.sign_message),
+        ]:
+            signed_message = {}
+
+            def load_message(view: View):
+                self.load_signmessage_into_decoder(view, derivation_path, self.SHORT_MESSAGE)
+
+            def capture_signed_message(view: View):
+                signed_message["value"] = view.signed_message
+
+            self.run_sequence([
+                FlowStep(MainMenuView, button_data_selection=MainMenuView.SCAN),
+                FlowStep(scan_views.ScanView, before_run=load_message),
+                FlowStep(seed_views.SeedSignMessageStartView, is_redirect=True),
+                FlowStep(seed_views.SeedSelectSeedView, screen_return_value=0),
+                FlowStep(seed_views.SeedSignMessageConfirmMessageView, before_run=self.inject_mesage_as_paged_message, screen_return_value=0),
+                FlowStep(seed_views.SeedSignMessageConfirmAddressView, screen_return_value=0),
+                FlowStep(seed_views.SeedSignMessageSignedMessageQRView, before_run=capture_signed_message, screen_return_value=0),
+                FlowStep(MainMenuView),
+            ])
+
+            assert signed_message["value"] == sign(seed_bytes=seed.seed_bytes, derivation=derivation_path, msg=self.SHORT_MESSAGE.encode())
 
 
     def test_sign_message_network_mismatch_flow(self):
