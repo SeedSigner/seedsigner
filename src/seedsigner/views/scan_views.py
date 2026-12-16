@@ -123,7 +123,16 @@ class ScanView(View):
                     logger.info(repr(e), exc_info=True)
                     descriptor_str = orig_descriptor_str
 
-                descriptor = Descriptor.from_string(descriptor_str)
+                try:
+                    descriptor = Descriptor.from_string(descriptor_str)
+                except Exception as e:
+                    # Not every wallet QR decoder validates the descriptor it extracts
+                    # (e.g. a Specter wallet export is only checked for a "descriptor"
+                    # field), so it may still be malformed: a mistyped key, truncated
+                    # data, etc.
+                    logger.info(f"Could not parse wallet descriptor: {repr(e)}", exc_info=True)
+                    self.controller.resume_main_flow = None
+                    return Destination(ScanInvalidQRTypeView)
 
                 if not descriptor.is_basic_multisig:
                     # TODO: Handle single-sig descriptors?
