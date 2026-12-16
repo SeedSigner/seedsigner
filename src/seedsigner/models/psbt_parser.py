@@ -1,14 +1,15 @@
 import logging
 from binascii import hexlify
-from embit import psbt, script, ec, bip32
+from embit import script, ec, bip32
 from embit.descriptor import Descriptor
 from embit.descriptor.errors import ArgumentError
 from embit.networks import NETWORKS
-from embit.psbt import PSBT, DerivationPath, InputScope, OutputScope, PSBTError
+from embit.psbt import DerivationPath, InputScope, OutputScope, PSBTError
 from embit.ec import PublicKey
 from io import BytesIO
 from typing import List
 
+from seedsigner.models.psbt import PSBT
 from seedsigner.models.seed import Seed
 from seedsigner.models.settings import SettingsConstants
 
@@ -1361,7 +1362,7 @@ class PSBTParser():
 
     @staticmethod
     def trim(tx):
-        trimmed_psbt = psbt.PSBT(tx.tx)
+        trimmed_psbt = PSBT(tx.tx)
         for i, inp in enumerate(tx.inputs):
             if inp.final_scriptwitness:
                 # Taproot sign; trim to only final_scriptwitness
