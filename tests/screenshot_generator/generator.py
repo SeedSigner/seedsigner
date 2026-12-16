@@ -378,6 +378,19 @@ def generate_screenshots(locale):
 
 
         @contextmanager
+        def mock_fidelity_bond_certificate_loaded():
+            bond_derivation_path = "m/84h/0h/0h/2/0"
+            certificate_data = {
+                "seed": seed_12,
+                "derivation_path": bond_derivation_path,
+                "message": "fidelity-bond-cert|0330d54fd0dd420a6e5f8d3624f5f3482cae350f79d5f0753bf5beef9c2d91af3c|537",
+                "addr_format": embit_utils.parse_derivation_path(bond_derivation_path),
+            }
+            with patch.object(controller, 'sign_message_data', certificate_data):
+                yield
+
+
+        @contextmanager
         def mock_controller_psbt_seed_empty():
             # Have to ensure this is cleared out in order to get the seed selection screen
             with patch.object(controller, 'psbt_seed', None):
@@ -500,6 +513,8 @@ def generate_screenshots(locale):
                 ScreenshotConfig(seed_views.SeedSelectSeedView, dict(flow=Controller.FLOW__SIGN_MESSAGE), screenshot_name="SeedSelectSeedView_sign_message"),
                 ScreenshotConfig(seed_views.SeedSignMessageConfirmMessageView),
                 ScreenshotConfig(seed_views.SeedSignMessageConfirmAddressView),
+                ScreenshotConfig(seed_views.SeedSignMessageFidelityBondCertificateView, mock_context_manager=mock_fidelity_bond_certificate_loaded),
+                ScreenshotConfig(seed_views.SeedSignMessageFidelityBondLongValidityView, dict(approx_expiry="2031-06")),
 
                 ScreenshotConfig(seed_views.SeedElectrumMnemonicStartView),
             ],
