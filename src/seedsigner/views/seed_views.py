@@ -2038,6 +2038,7 @@ class LoadMultisigWalletDescriptorView(View):
         elif button_data[selected_menu_num] == self.CANCEL:
             from seedsigner.controller import Controller
             if self.controller.resume_main_flow == Controller.FLOW__PSBT:
+                self.controller.resume_main_flow = None
                 return Destination(BackStackView)
             else:
                 return Destination(MainMenuView)
@@ -2165,10 +2166,11 @@ class MultisigWalletDescriptorView(View):
             return Destination(BackStackView)
 
         elif button_data[selected_menu_num] == self.RETURN:
-            # Jump straight back to PSBT change verification
-            from seedsigner.views.psbt_views import PSBTChangeDetailsView
+            # Unwind MultisigWalletDescriptorView and LoadMultisigWalletDescriptorView
+            # so BACK from the verified PSBTChangeDetailsView returns to the prior
+            # transaction review screen.
             self.controller.resume_main_flow = None
-            return Destination(PSBTChangeDetailsView, view_args=dict(change_address_num=0))
+            return Destination(BackStackView, skip_current_view=True)
 
         elif button_data[selected_menu_num].button_label.startswith(_(self.VERIFY_ADDR.button_label)):
             self.controller.resume_main_flow = None
