@@ -1209,12 +1209,12 @@ class BtcAmount(BaseComponent):
             unit_text = sats_unit
         
         elif denomination == SettingsConstants.BTC_DENOMINATION__BTCSATSHYBRID:
-            decimal_btc = Decimal(self.total_sats / 1e8).quantize(Decimal("0.12345678"))
-            decimal_btc = Decimal(str(decimal_btc)[:-6])
-            btc_text = f"{decimal_btc:,}"
-            sats_text = f"{self.total_sats:,}"[-7:]
-            while sats_text[0] == "0":
-                sats_text = sats_text[1:]
+            # One hundredth of a bitcoin is one million sats. Split before
+            # formatting so small remainders cannot inherit a leading comma.
+            hundredths, remainder_sats = divmod(self.total_sats, 1_000_000)
+            whole_btc, frac_btc = divmod(hundredths, 100)
+            btc_text = f"{whole_btc:,}.{frac_btc:02d}"
+            sats_text = f"{remainder_sats:,}"
 
             btc_icon = Icon(
                 image_draw=draw,
