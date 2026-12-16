@@ -56,6 +56,7 @@ If you have specific questions about the project, our [Telegram Group](https://t
   * Single sig and multisig xpub export.
   * Support for user-defined custom derivation paths.
   * In-depth transaction (aka PSBT) review flow before signing.
+  * [Read-only PSBT inspection](docs/psbt_review.md) with optional output verification using a loaded seed.
   * Verify the PSBT's single sig or multisig change outputs or self-transfer outputs.
   * Mainnet, testnet, and regtest.
 

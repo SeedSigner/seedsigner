@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 
 class PSBTSelectSeedView(View):
+    REVIEW = ButtonOption("Review transaction")
     SCAN_SEED = ButtonOption("Scan a seed", SeedSignerIconConstants.QRCODE)
     TYPE_12WORD = ButtonOption("Enter 12-word seed", FontAwesomeIconConstants.KEYBOARD)
     TYPE_24WORD = ButtonOption("Enter 24-word seed", FontAwesomeIconConstants.KEYBOARD)
@@ -52,6 +53,7 @@ class PSBTSelectSeedView(View):
 
             button_data.append(ButtonOption(button_str, SeedSignerIconConstants.FINGERPRINT))
 
+        button_data.append(self.REVIEW)
         button_data.append(self.SCAN_SEED)
         button_data.append(self.TYPE_12WORD)
         button_data.append(self.TYPE_24WORD)
@@ -72,6 +74,10 @@ class PSBTSelectSeedView(View):
             # User selected one of the n seeds
             self.controller.psbt_seed = seeds[selected_menu_num]
             return Destination(PSBTOverviewView)
+
+        if button_data[selected_menu_num] == self.REVIEW:
+            from seedsigner.views.psbt_review_views import PSBTReviewSelectSeedView, PSBTReviewView
+            return Destination(PSBTReviewSelectSeedView if seeds else PSBTReviewView)
         
         # The remaining flows are a sub-flow; resume PSBT flow once the seed is loaded.
         self.controller.resume_main_flow = Controller.FLOW__PSBT
