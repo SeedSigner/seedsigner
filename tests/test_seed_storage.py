@@ -110,6 +110,16 @@ class TestSeedStorage:
         expected = Seed(VALID_MNEMONIC_12).get_fingerprint(SettingsConstants.MAINNET)
         assert storage.get_pending_mnemonic_fingerprint(SettingsConstants.MAINNET) == expected
 
+    def test_convert_pending_mnemonic_to_pending_seed(self):
+        storage = SeedStorage()
+        storage.init_pending_mnemonic(num_words=12)
+        for i, word in enumerate(VALID_MNEMONIC_12):
+            storage.update_pending_mnemonic(word, i)
+
+        storage.convert_pending_mnemonic_to_pending_seed()
+        assert storage.get_pending_seed() == Seed(VALID_MNEMONIC_12)
+        assert storage.pending_mnemonic_length == 0
+
     def test_convert_invalid_pending_mnemonic_raises(self):
         storage = SeedStorage()
         storage.init_pending_mnemonic(num_words=12)
