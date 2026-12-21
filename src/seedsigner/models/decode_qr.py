@@ -1138,7 +1138,10 @@ class SpecterWalletQrDecoder(BaseAnimatedQrDecoder):
 
     def parse_segment(self, segment) -> str:
         try:
-            return re.search(r'^p(\d+)of(\d+) (.+$)', segment, re.IGNORECASE).group(3)
+            # DOTALL: pretty-printed wallet JSON contains newlines within a
+            # segment; without it the match fails and the raw segment (with
+            # its pNofM prefix) corrupts the assembled JSON.
+            return re.search(r'^p(\d+)of(\d+) (.+$)', segment, re.IGNORECASE | re.DOTALL).group(3)
         except:
             return segment
 

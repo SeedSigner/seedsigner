@@ -428,6 +428,26 @@ def test_specter_wallet_json():
 
 
 
+def test_specter_wallet_json_multipart_pretty_printed():
+    # Regression test for #382: pretty-printed JSON contains newlines inside
+    # the first/last segments, which must not break segment parsing.
+    parts = [
+        'p1of4 {\n  "label": "multi",\n  "blockheight": 145804,\n  "descriptor": "wsh(sortedmulti(1,[953f76a9/48h/1h/0',
+        'p2of4 h/2h]tpubDExtQPmvb9ygmVgmrThA5MXEkEyZBoq8p3r1zXWiuSHFMburzqMXf99SHw56XNwqHcQ5JtExrC4qh1gACShcPg1fuPy',
+        'p3of4 AiMNt2ruxXgJ33Z3,[40259ab7/48h/1h/0h/2h]tpubDFcY6nTiMAWBd5d2bS8JZvjcaLjC6GE6XnPAJAPUkVj5wa5Pyb4gumx1',
+        'p4of4 ZWvnXQ8tmorCmpAyai69K9hD2mGQUeNkuXfjztsfqnE5FMk1CCh))#gq6xjntz"\n}',
+    ]
+
+    d = DecodeQR()
+    for part in [parts[2], parts[0], parts[3], parts[1]]:
+        d.add_data(part)
+
+    assert d.qr_type == QRType.WALLET__SPECTER
+    assert d.is_complete
+    assert d.get_wallet_descriptor() == "wsh(sortedmulti(1,[953f76a9/48h/1h/0h/2h]tpubDExtQPmvb9ygmVgmrThA5MXEkEyZBoq8p3r1zXWiuSHFMburzqMXf99SHw56XNwqHcQ5JtExrC4qh1gACShcPg1fuPyAiMNt2ruxXgJ33Z3,[40259ab7/48h/1h/0h/2h]tpubDFcY6nTiMAWBd5d2bS8JZvjcaLjC6GE6XnPAJAPUkVj5wa5Pyb4gumx1ZWvnXQ8tmorCmpAyai69K9hD2mGQUeNkuXfjztsfqnE5FMk1CCh))#gq6xjntz"
+
+
+
 def test_specter_wallet_json2():
     part = '{"label": "Testnet Single Zone", "blockheight": 2090512, "descriptor": "wpkh([990a73ad/84h/1h/0h]tpubDDHQMDnFdan2GyHBsG32VW9qiygbhVizGRTjiS3H79M49FSvpsvLXqLgp1yC7r43dXVHozWavi2Fc4WHUpZmQYmzoQbit28qJhLjScbAQWU/0/*)#ujr0xunp","devices": [{"type": "seedsigner", "label": "Single Seed Zone Testnet"}]}'
     
