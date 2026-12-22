@@ -9,6 +9,7 @@ from embit.ec import PublicKey
 from io import BytesIO
 from typing import List
 
+from seedsigner.helpers import silent_payments
 from seedsigner.models.seed import Seed
 from seedsigner.models.settings import SettingsConstants
 
@@ -348,6 +349,14 @@ class PSBTMixedPathScript(Exception):
     pass
 
 
+class PSBTSilentPaymentError(PSBTVerificationError):
+    """
+    A silent payment output could not be computed or did not match what the psbt claims.
+    See helpers/silent_payments.py.
+    """
+    pass
+
+
 class PSBTParser():
     """
     Reads a psbt on behalf of one seed and works out everything the signing flow shows the
@@ -426,6 +435,10 @@ class PSBTParser():
         self.num_inputs = 0
         self.destination_addresses = []
         self.destination_amounts = []
+
+        # {output index: sp1... address}. When not empty, self.psbt is a copy of the
+        # caller's psbt with the output scripts filled in, and is the one to sign.
+        self.silent_payment_addresses = {}
 
         # One entry per OP_RETURN output, in output order. Consensus allows more than one,
         # and Bitcoin Core v30 dropped the one-per-transaction relay rule.
@@ -605,6 +618,8 @@ class PSBTParser():
 
         self._set_root()
 
+        self._add_silent_payment_outputs()
+
         child_key_derivation_cache = {}
 
         # Try to fix missing fingerprints before parsing
@@ -661,6 +676,25 @@ class PSBTParser():
                 break
 
         return True
+
+
+    def _add_silent_payment_outputs(self):
+        """
+        Silent payment outputs arrive without a scriptPubKey, so it has to be computed
+        before anything else looks at the outputs.
+        """
+        if not silent_payments.has_silent_payment_outputs(self.psbt):
+            return
+
+        # Work on a copy so backing out, or picking another seed, starts clean
+        sp_psbt = PSBT.parse(self.psbt.serialize())
+        try:
+            self.silent_payment_addresses = silent_payments.add_silent_payment_outputs(
+                sp_psbt, self.root, mainnet=self.network == SettingsConstants.MAINNET
+            )
+        except silent_payments.SilentPaymentError as e:
+            raise PSBTSilentPaymentError(str(e))
+        self.psbt = sp_psbt
 
 
     def _verify_input_amounts_and_scripts(self):
@@ -1343,7 +1377,7 @@ class PSBTParser():
                 self.change_amount += vout[i].value
 
             else:
-                addr = vout[i].script_pubkey.address(NETWORKS[SettingsConstants.map_network_to_embit(self.network)])
+                addr = self.silent_payment_addresses.get(i) or vout[i].script_pubkey.address(NETWORKS[SettingsConstants.map_network_to_embit(self.network)])
                 self.destination_addresses.append(addr)
                 self.destination_amounts.append(vout[i].value)
                 self.spend_amount += vout[i].value
