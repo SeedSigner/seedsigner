@@ -114,6 +114,8 @@ class TestTranslationPlaceholders:
     """
     Every translated string must keep the same str.format() placeholders as
     the English source: same number of `{}` and the same `{named}` vars.
+
+    Same rules as the placeholder check in seedsigner-translations#96.
     """
     L10N_DIR = os.path.join(os.getcwd(), "src", "seedsigner", "resources", "seedsigner-translations", "l10n")
 
@@ -134,13 +136,31 @@ class TestTranslationPlaceholders:
                 catalog = read_po(f)
 
             for message in catalog:
-                # Skip the header, untranslated strings, and plural entries
-                if not message.id or not message.string or isinstance(message.id, tuple):
+                if not message.id:
+                    # The catalog header
                     continue
 
-                expected = self.get_placeholders(message.id)
-                actual = self.get_placeholders(message.string)
-                if expected != actual:
-                    problems.append(f"{locale}: {message.id!r} expected {dict(expected)}, got {dict(actual)}")
+                if isinstance(message.id, tuple):
+                    # Plural entry: each translated form may match either the
+                    # singular or the plural English string
+                    allowed = [self.get_placeholders(text) for text in message.id]
+                    translations = message.string
+                else:
+                    allowed = [self.get_placeholders(message.id)]
+                    translations = [message.string]
+
+                if not any(allowed):
+                    # No fields in the English: .format() is never called on
+                    # it, so braces in the translation can't crash anything
+                    continue
+
+                for text in translations:
+                    if not text:
+                        # Not translated yet
+                        continue
+                    actual = self.get_placeholders(text)
+                    if actual not in allowed:
+                        expected = " or ".join(sorted({str(dict(a)) for a in allowed}))
+                        problems.append(f"{locale}: {message.id!r} expected {expected}, got {dict(actual)}")
 
         assert not problems, "\n".join(problems)
