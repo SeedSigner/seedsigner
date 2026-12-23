@@ -8,6 +8,7 @@ from seedsigner.models.psbt_parser import (PSBTChangeDerivationPathError,
     PSBTInputScriptMismatchError, PSBTMalformedOpReturnError, PSBTMissingInputScriptError,
     PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError, PSBTNegativeFeeError,
     PSBTOutputOwnershipClaimError, PSBTOutputOwnershipContradictionError, PSBTParser,
+    PSBTSilentPaymentError,
     PSBTSeedCannotSignError, PSBTSurplusDerivationPathsError,
     PSBTUnsortedMultisigKeysError, PSBTUnsupportedDerivationPathError,
     PSBTUnsupportedScriptPathError, PSBTUnverifiableMixedInputBasePathsError)
@@ -122,6 +123,11 @@ class PSBTOverviewView(View):
             # Replace them with a dict that maps each error type to its warning level and
             # user-facing message, shown by one generic View (as PSBTWarningView does for
             # the non-fatal warnings).
+            except PSBTSilentPaymentError as e:
+                logger.warning(f"Silent payment rejected: {e}")
+                self.set_redirect(Destination(PSBTSilentPaymentFailedView, clear_history=True))
+                return
+
             except PSBTInputOwnershipClaimError:
                 self.set_redirect(Destination(PSBTInputOwnershipClaimFailedView, clear_history=True))
                 return
@@ -1304,9 +1310,14 @@ class PSBTFinalizeView(View):
 
         else:
             # Sign PSBT
+            if psbt_parser.silent_payment_addresses:
+                # Sign the copy that has the output scripts. It is returned whole because
+                # the coordinator needs the PSBTv2 and BIP-375 fields to verify them.
+                psbt = PSBT.parse(psbt_parser.psbt.serialize())
+
             sig_cnt = PSBTParser.sig_count(psbt)
             psbt.sign_with(psbt_parser.root)
-            trimmed_psbt = PSBTParser.trim(psbt)
+            trimmed_psbt = psbt if psbt_parser.silent_payment_addresses else PSBTParser.trim(psbt)
 
             if sig_cnt == PSBTParser.sig_count(trimmed_psbt):
                 # Signing failed / didn't do anything
@@ -1362,3 +1373,22 @@ class PSBTSigningErrorView(View):
 
         if selected_menu_num == RET_CODE__BACK_BUTTON:
             return Destination(BackStackView)
+
+
+
+class PSBTSilentPaymentFailedView(View):
+    """
+    The psbt pays a silent payment address but the output cannot be computed safely.
+    """
+    def run(self):
+        self.run_screen(
+            WarningScreen,
+            title=_("Silent Payment"),
+            status_icon_name=SeedSignerIconConstants.WARNING,
+            status_headline=_("Cannot Sign"),
+            # TRANSLATOR_NOTE: Shown when a silent payment transaction cannot be signed
+            text=_("This silent payment transaction is unsupported or invalid."),
+            button_data=[ButtonOption("Discard")],
+            show_back_button=False,
+        )
+        return Destination(MainMenuView, clear_history=True)
