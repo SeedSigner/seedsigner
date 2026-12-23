@@ -693,6 +693,9 @@ class PSBTParser():
                 sp_psbt, self.root, mainnet=self.network == SettingsConstants.MAINNET
             )
         except silent_payments.SilentPaymentError as e:
+            # Most likely just the wrong seed; let the user pick another one
+            if not PSBTParser.has_matching_input_fingerprint(self.psbt, self.seed, self.network):
+                raise PSBTSeedCannotSignError()
             raise PSBTSilentPaymentError(str(e))
         self.psbt = sp_psbt
 

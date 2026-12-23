@@ -10,7 +10,7 @@ from embit.transaction import SIGHASH, Transaction, TransactionInput, Transactio
 from base import FlowTest, FlowStep
 
 from seedsigner.helpers import silent_payments as sp
-from seedsigner.models.psbt_parser import PSBTParser, PSBTSilentPaymentError
+from seedsigner.models.psbt_parser import PSBTParser, PSBTSeedCannotSignError, PSBTSilentPaymentError
 from seedsigner.models.seed import Seed
 from seedsigner.models.settings import SettingsConstants
 from seedsigner.views import psbt_views
@@ -262,6 +262,12 @@ def test_rejected(mutate):
         parse(psbt)
 
 
+def test_wrong_seed_is_not_reported_as_a_silent_payment_problem():
+    psbt = build_psbt(seed=Seed(["zoo"] * 11 + ["wrong"]))
+    with pytest.raises(PSBTSeedCannotSignError):
+        parse(psbt)
+
+
 def test_version_0_is_rejected():
     psbt = build_psbt()
     mutate_version_0(psbt)
@@ -299,6 +305,15 @@ class TestSilentPaymentFlows(FlowTest):
         assert sp.PSBT_GLOBAL_SP_DLEQ + SCAN_KEY.sec() in signed.unknown
         assert sp.PSBT_OUT_SP_V0_INFO in signed.outputs[0].unknown
         assert PSBTParser.sig_count(signed) == 1
+
+    def test_wrong_seed_returns_to_seed_selection(self):
+        psbt = build_psbt(seed=Seed(["zoo"] * 11 + ["wrong"]))
+
+        self.run_sequence(self.flow_to_psbt(psbt) + [
+            FlowStep(psbt_views.PSBTOverviewView, is_redirect=True),
+            FlowStep(psbt_views.PSBTSeedCannotSignView, screen_return_value=0),
+            FlowStep(psbt_views.PSBTSelectSeedView),
+        ])
 
     def test_unsupported_psbt_is_discarded(self):
         psbt = build_psbt()
