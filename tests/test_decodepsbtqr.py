@@ -410,6 +410,20 @@ def test_seed_qr():
 
 
 
+def test_sign_message_with_long_digit_run():
+    """
+    A sign message QR must not be read as a SeedQR just because its message
+    contains 48 or more digits in a row.
+    """
+    message = "order 123456789012345678901234567890123456789012345678"
+    d = DecodeQR()
+
+    assert d.add_data(f"signmessage m/84h/0h/0h/0/0 ascii:{message}") == DecodeQRStatus.COMPLETE
+    assert d.qr_type == QRType.SIGN_MESSAGE
+    assert d.get_qr_data() == dict(derivation_path="m/84'/0'/0'/0/0", message=message)
+
+
+
 def test_specter_wallet_json():    
     parts = [
         'p1of3 {"label": "SeedSigner Dev Funds", "blockheight": 692143, "descriptor": "wsh(sortedmulti(4,[e0811b6b/48h/0h/0h/2h]xpub6E8v7uy63pCeJvHe5W8ea8zTnCtKMFgMRb5bueWWcUFMw6sWmUwTqxM8cFiKQRWkA2Fxth9HJZufJwjWTTvU1UGZNpTrh9khrswYMgeHiCt/0/*,[852b308f/48h/0h/0h/2h]xpub6ErhgAWfnEqW7xDBm1iLq5JjNyUS65YUFnjHLrRv9zmdDEtuE75bpWQ8o6bSBnpT6AkrrsA8eA5SmEFArZn11KEPaZJzx9mHTXPWZCsxLyh/0/*,[7edf9c59/48h/0h/0h/2h]xpub6DaFfKoe7Wpofr'

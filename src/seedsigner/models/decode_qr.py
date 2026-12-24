@@ -382,21 +382,23 @@ class DecodeQR:
             elif "sortedmulti" in s:
                 return QRType.WALLET__GENERIC
 
+            # message signing
+            # Check the fixed prefixes before the SeedQR digit search below, which
+            # would otherwise match a long run of digits inside the payload.
+            if s.startswith("signmessage"):
+                return QRType.SIGN_MESSAGE
+
+            # config data
+            elif s.startswith("settings::"):
+                return QRType.SETTINGS
+
             # Seed
-            if re.search(r'\d{48,96}', s):
+            elif re.search(r'\d{48,96}', s):
                 return QRType.SEED__SEEDQR
 
             # Bitcoin Address
             elif DecodeQR.is_bitcoin_address(s):
                 return QRType.BITCOIN_ADDRESS
-
-            # message signing
-            elif s.startswith("signmessage"):
-                return QRType.SIGN_MESSAGE
-
-            # config data
-            if s.startswith("settings::"):
-                return QRType.SETTINGS
 
             # Seed
             # create 4 letter wordlist only if not PSBT (performance gain)
