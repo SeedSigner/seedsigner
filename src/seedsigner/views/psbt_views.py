@@ -8,7 +8,7 @@ from seedsigner.models.psbt_parser import (PSBTChangeDerivationPathError,
     PSBTInputScriptMismatchError, PSBTMalformedOpReturnError, PSBTMissingInputScriptError,
     PSBTMissingInputUtxoError, PSBTMixedDerivationPathTypesError, PSBTNegativeFeeError,
     PSBTOutputOwnershipClaimError, PSBTOutputOwnershipContradictionError, PSBTParser,
-    PSBTSeedCannotSignError, PSBTSurplusDerivationPathsError,
+    PSBTSeedCannotSignError, PSBTSilentPaymentError, PSBTSurplusDerivationPathsError,
     PSBTUnsortedMultisigKeysError, PSBTUnsupportedDerivationPathError,
     PSBTUnsupportedScriptPathError, PSBTUnverifiableMixedInputBasePathsError)
 from seedsigner.models.settings import SettingsConstants
@@ -172,6 +172,11 @@ class PSBTOverviewView(View):
 
             except PSBTNegativeFeeError:
                 self.set_redirect(Destination(PSBTNegativeFeeView, clear_history=True))
+                return
+
+            except PSBTSilentPaymentError as e:
+                logger.warning(f"Silent payment rejected: {e}")
+                self.set_redirect(Destination(PSBTSilentPaymentFailedView, clear_history=True))
                 return
 
             except PSBTChangeDerivationPathError as e:
@@ -1304,6 +1309,10 @@ class PSBTFinalizeView(View):
 
         else:
             # Sign PSBT
+            if psbt_parser.silent_payment_addresses:
+                from embit.psbt import PSBT
+                psbt = PSBT.parse(psbt_parser.psbt.serialize())
+
             sig_cnt = PSBTParser.sig_count(psbt)
             psbt.sign_with(psbt_parser.root)
             trimmed_psbt = PSBTParser.trim(psbt)
@@ -1362,3 +1371,22 @@ class PSBTSigningErrorView(View):
 
         if selected_menu_num == RET_CODE__BACK_BUTTON:
             return Destination(BackStackView)
+
+
+
+class PSBTSilentPaymentFailedView(View):
+    """
+    The psbt pays a silent payment address whose output cannot be safely derived.
+    """
+    def run(self):
+        self.run_screen(
+            WarningScreen,
+            title=_("Silent Payment"),
+            status_icon_name=SeedSignerIconConstants.WARNING,
+            status_headline=_("Cannot Sign"),
+            # TRANSLATOR_NOTE: Shown when a silent payment transaction cannot be signed
+            text=_("This silent payment transaction is unsupported or invalid."),
+            button_data=[ButtonOption("Discard")],
+            show_back_button=False,
+        )
+        return Destination(MainMenuView, clear_history=True)
