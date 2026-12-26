@@ -317,6 +317,14 @@ def generate_screenshots(locale):
 
 
         @contextmanager
+        def mock_silent_payment_psbt_loaded():
+            with mock_single_sig_psbt_loaded():
+                sp_addr = "sp1qqfumuen7l8wthtz45p3ftn58pvrs9xlumvkuu2xet8egzkcklqtesqkxq3legs0d04knq32qd62uqlxct3mcujuvau7202avpxu4cuy7u50zxff0"
+                with patch.object(controller.psbt_parser, "destination_addresses", [sp_addr]):
+                    yield
+
+
+        @contextmanager
         def mock_single_sig_psbt_with_distant_change_loaded():
             with mock_single_sig_psbt_loaded():
                 # Show the change at a large address index, flagged as beyond the window
@@ -511,6 +519,7 @@ def generate_screenshots(locale):
                 ScreenshotConfig(psbt_views.PSBTWarningView, dict(warning_index=2), screenshot_name="PSBTWarningView_distant_address", mock_context_manager=mock_single_sig_psbt_with_every_warning_loaded),
                 ScreenshotConfig(psbt_views.PSBTMathView, mock_context_manager=mock_multisig_psbt_loaded),
                 ScreenshotConfig(psbt_views.PSBTAddressDetailsView, dict(address_num=0), mock_context_manager=mock_multisig_psbt_loaded),
+                ScreenshotConfig(psbt_views.PSBTAddressDetailsView, dict(address_num=0), screenshot_name="PSBTAddressDetailsView_silent_payment", mock_context_manager=mock_silent_payment_psbt_loaded),
 
                 ScreenshotConfig(psbt_views.PSBTChangeDetailsView, dict(change_address_num=0), screenshot_name="PSBTChangeDetailsView_single_sig_change_verified",        mock_context_manager=mock_single_sig_psbt_loaded),
                 ScreenshotConfig(psbt_views.PSBTChangeDetailsView, dict(change_address_num=1), screenshot_name="PSBTChangeDetailsView_single_sig_self_transfer_verified", mock_context_manager=mock_single_sig_psbt_loaded),
@@ -549,6 +558,7 @@ def generate_screenshots(locale):
                 ScreenshotConfig(psbt_views.PSBTOutputOwnershipClaimFailedView),
                 ScreenshotConfig(psbt_views.PSBTInputOwnershipClaimFailedView),
                 ScreenshotConfig(psbt_views.PSBTNegativeFeeView),
+                ScreenshotConfig(psbt_views.PSBTSilentPaymentFailedView),
                 ScreenshotConfig(psbt_views.PSBTSeedCannotSignView),
                 ScreenshotConfig(psbt_views.PSBTInputAmountVerificationFailedView),
                 ScreenshotConfig(psbt_views.PSBTMissingInputUtxoView),

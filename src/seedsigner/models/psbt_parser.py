@@ -6,9 +6,11 @@ from embit.descriptor.errors import ArgumentError
 from embit.networks import NETWORKS
 from embit.psbt import PSBT, DerivationPath, InputScope, OutputScope, PSBTError
 from embit.ec import PublicKey
+from collections import OrderedDict
 from io import BytesIO
 from typing import List
 
+from seedsigner.helpers import silent_payments
 from seedsigner.models.seed import Seed
 from seedsigner.models.settings import SettingsConstants
 
@@ -348,6 +350,13 @@ class PSBTMixedPathScript(Exception):
     pass
 
 
+class PSBTSilentPaymentError(PSBTVerificationError):
+    """
+    A silent payment output could not be derived or contradicted the psbt's claims.
+    """
+    pass
+
+
 class PSBTParser():
     """
     Reads a psbt on behalf of one seed and works out everything the signing flow shows the
@@ -426,6 +435,7 @@ class PSBTParser():
         self.num_inputs = 0
         self.destination_addresses = []
         self.destination_amounts = []
+        self.silent_payment_addresses = {}
 
         # One entry per OP_RETURN output, in output order. Consensus allows more than one,
         # and Bitcoin Core v30 dropped the one-per-transaction relay rule.
@@ -623,6 +633,8 @@ class PSBTParser():
 
         self._reject_if_seed_cannot_sign()
 
+        self._add_silent_payment_outputs()
+
         rt = self._parse_outputs(child_key_derivation_cache)
         if rt == False:
             return False
@@ -661,6 +673,24 @@ class PSBTParser():
                 break
 
         return True
+
+
+    def _add_silent_payment_outputs(self):
+        """
+        Derives BIP-352 output scripts and BIP-375 ECDH/DLEQ fields on a copy of the psbt
+        before _parse_outputs reads output scripts and computes the fee.
+        """
+        if not silent_payments.has_silent_payment_outputs(self.psbt):
+            return
+
+        sp_psbt = PSBT.parse(self.psbt.serialize())
+        try:
+            self.silent_payment_addresses = silent_payments.add_silent_payment_outputs(
+                sp_psbt, self.root, mainnet=self.network == SettingsConstants.MAINNET
+            )
+        except silent_payments.SilentPaymentError as e:
+            raise PSBTSilentPaymentError(str(e))
+        self.psbt = sp_psbt
 
 
     def _verify_input_amounts_and_scripts(self):
@@ -1343,7 +1373,7 @@ class PSBTParser():
                 self.change_amount += vout[i].value
 
             else:
-                addr = vout[i].script_pubkey.address(NETWORKS[SettingsConstants.map_network_to_embit(self.network)])
+                addr = self.silent_payment_addresses.get(i) or vout[i].script_pubkey.address(NETWORKS[SettingsConstants.map_network_to_embit(self.network)])
                 self.destination_addresses.append(addr)
                 self.destination_amounts.append(vout[i].value)
                 self.spend_amount += vout[i].value
@@ -1361,6 +1391,51 @@ class PSBTParser():
 
     @staticmethod
     def trim(tx):
+        if tx.version == 2:
+            trimmed_psbt = psbt.PSBT(unknown={}, version=2)
+            trimmed_psbt.tx_version = tx.tx_version
+            trimmed_psbt.locktime = tx.locktime
+            for key, val in tx.unknown.items():
+                if key == silent_payments.PSBT_GLOBAL_TX_MODIFIABLE or key[:1] in (
+                    silent_payments.PSBT_GLOBAL_SP_ECDH_SHARE,
+                    silent_payments.PSBT_GLOBAL_SP_DLEQ,
+                ):
+                    trimmed_psbt.unknown[key] = val
+
+            for inp in tx.inputs:
+                t_inp = InputScope(unknown={})
+                t_inp.txid = inp.txid
+                t_inp.vout = inp.vout
+                t_inp.sequence = inp.sequence
+                t_inp.sighash_type = inp.sighash_type
+                if inp.final_scriptwitness:
+                    t_inp.final_scriptwitness = inp.final_scriptwitness
+                else:
+                    t_inp.partial_sigs = OrderedDict(inp.partial_sigs)
+                if inp.taproot_sigs:
+                    t_inp.taproot_sigs = OrderedDict(inp.taproot_sigs)
+                for key, val in inp.unknown.items():
+                    if key[:1] in (
+                        silent_payments.PSBT_IN_SP_ECDH_SHARE,
+                        silent_payments.PSBT_IN_SP_DLEQ,
+                    ):
+                        t_inp.unknown[key] = val
+                trimmed_psbt.inputs.append(t_inp)
+
+            for out in tx.outputs:
+                t_out = OutputScope(unknown={})
+                t_out.value = out.value
+                t_out.script_pubkey = out.script_pubkey
+                for key, val in out.unknown.items():
+                    if key in (
+                        silent_payments.PSBT_OUT_SP_V0_INFO,
+                        silent_payments.PSBT_OUT_SP_V0_LABEL,
+                    ):
+                        t_out.unknown[key] = val
+                trimmed_psbt.outputs.append(t_out)
+
+            return trimmed_psbt
+
         trimmed_psbt = psbt.PSBT(tx.tx)
         for i, inp in enumerate(tx.inputs):
             if inp.final_scriptwitness:
