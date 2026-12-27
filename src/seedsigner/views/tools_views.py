@@ -26,10 +26,11 @@ class ToolsMenuView(View):
     VERIFY_ADDRESS = ButtonOption("Verify address")
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         button_data = [self.IMAGE, self.DICE, self.KEYBOARD, self.ADDRESS_EXPLORER, self.VERIFY_ADDRESS]
 
         selected_menu_num = self.run_screen(
-            ButtonListScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else ButtonListScreen,
             title=_("Tools"),
             is_button_text_centered=False,
             button_data=button_data

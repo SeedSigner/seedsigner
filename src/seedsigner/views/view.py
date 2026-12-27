@@ -195,10 +195,11 @@ class MainMenuView(View):
     SETTINGS = ButtonOption("Settings", SeedSignerIconConstants.SETTINGS)
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalMainMenuScreen
         from seedsigner.gui.screens.screen import MainMenuScreen
         button_data = [self.SCAN, self.SEEDS, self.TOOLS, self.SETTINGS]
         selected_menu_num = self.run_screen(
-            MainMenuScreen,
+            ProfessionalMainMenuScreen if (self.canvas_width, self.canvas_height) == (240, 240) else MainMenuScreen,
             title=_("Home"),
             button_data=button_data,
         )
@@ -229,9 +230,10 @@ class PowerOptionsView(View):
     POWER_OFF = ButtonOption("Power off", SeedSignerIconConstants.POWER)
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         button_data = [self.RESET, self.POWER_OFF]
         selected_menu_num = self.run_screen(
-            LargeButtonScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else LargeButtonScreen,
             title=_("Reset / Power"),
             show_back_button=True,
             button_data=button_data

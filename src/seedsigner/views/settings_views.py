@@ -30,6 +30,7 @@ class SettingsMenuView(View):
 
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         settings_entries = SettingsDefinition.get_settings_entries(
             visibility=self.visibility
         )
@@ -71,7 +72,7 @@ class SettingsMenuView(View):
                     break
 
         selected_menu_num = self.run_screen(
-            ButtonListScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else ButtonListScreen,
             title=title,
             is_button_text_centered=False,
             button_data=button_data,
