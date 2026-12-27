@@ -83,3 +83,9 @@ def test_electrum_seed_rejects_most_bip39_mnemonics():
 	mnemonic = "only gain spot output unknown craft simple cram absorb suggest ridge famous".split()
 	Seed(mnemonic)
 	ElectrumSeed(mnemonic)
+
+
+def test_seed_requires_a_mnemonic():
+    for missing in (None, []):
+        with pytest.raises(Exception, match="Must initialize a Seed"):
+            Seed(mnemonic=missing)
