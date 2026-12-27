@@ -36,6 +36,7 @@ class SeedsMenuView(View):
 
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         if not self.seeds:
             # Nothing to do here unless we have a seed loaded
             return Destination(LoadSeedView, clear_history=True)
@@ -46,7 +47,7 @@ class SeedsMenuView(View):
         button_data.append(self.LOAD)
 
         selected_menu_num = self.run_screen(
-            ButtonListScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else ButtonListScreen,
             title=_("In-Memory Seeds"),
             is_button_text_centered=False,
             button_data=button_data
@@ -167,6 +168,7 @@ class LoadSeedView(View):
     CREATE = ButtonOption("Create a seed", SeedSignerIconConstants.PLUS)
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         button_data = [
             self.SEED_QR,
             self.TYPE_12WORD,
@@ -179,7 +181,7 @@ class LoadSeedView(View):
         button_data.append(self.CREATE)
 
         selected_menu_num = self.run_screen(
-            ButtonListScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else ButtonListScreen,
             title=_("Load a Seed"),
             is_button_text_centered=False,
             button_data=button_data
@@ -635,13 +637,14 @@ class SeedBackupView(View):
     
 
     def run(self):
+        from seedsigner.gui.screens.professional import ProfessionalListScreen
         button_data = [self.VIEW_WORDS]
 
         if self.seed.seedqr_supported:
             button_data.append(self.EXPORT_SEEDQR)
 
         selected_menu_num = self.run_screen(
-            ButtonListScreen,
+            ProfessionalListScreen if (self.canvas_width, self.canvas_height) == (240, 240) else ButtonListScreen,
             title=_("Backup Seed"),
             button_data=button_data,
             is_bottom_list=True,
