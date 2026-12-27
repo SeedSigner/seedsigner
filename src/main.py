@@ -4,7 +4,6 @@ import argparse
 import logging
 import sys
 
-from seedsigner.controller import Controller
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +44,15 @@ def main(sys_argv=None):
 
     logger.info(f"Starting SeedSigner with: {args.__dict__}")
 
+    # Draw a static splash before importing the heavy application modules.
+    # This never changes the original OS service order or RNG initialization.
+    try:
+        from seedsigner.hardware.displays.fast_boot import show_early_splash
+        show_early_splash()
+    except Exception:
+        logger.warning("Early display unavailable; continuing with normal initialization")
+
+    from seedsigner.controller import Controller
     # Get the one and only Controller instance and start our main loop
     Controller.get_instance().start()
 
