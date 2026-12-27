@@ -64,14 +64,14 @@ def home_frame(index, labels, version=None, size=(240,240)):
     im=quad_background(index).copy()
     d=ImageDraw.Draw(im)
     for j,label in enumerate(labels[:4]):
-        x=54 if j==0 else (57 if j==2 else 183)
-        y=95 if j<2 else 220
-        width=96 if j==0 else 106
+        x=55 if j%2==0 else 185
+        y=94 if j<2 else 218
+        width=82 if j<2 else 102
         name=GUIConstants.get_button_font_name()
-        f=fit_text(d,label,width,16 if j==0 else 17,name,9)
+        f=fit_text(d,label,width,15,name,9)
         if d.textlength(label,font=f)>width:
             # Very long locales get a compact, lossless two-line label.
-            f,lines=wrap_label(d,label,80 if j==0 else width,max_size=12,max_lines=2,name=name)
+            f,lines=wrap_label(d,label,78 if j<2 else width,max_size=12,max_lines=2,name=name)
             if f is None:
                 # A rare overlong translation must never draw into another tile.
                 f=font(9,name); compact=label
@@ -246,3 +246,4 @@ class ProfessionalListScreen(BaseScreen):
             self.buttons[0].scroll_y=self.offset*51
             with self.renderer.lock:
                 self._render();self.renderer.show_image()
+
