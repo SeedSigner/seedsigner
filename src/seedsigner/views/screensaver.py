@@ -65,6 +65,9 @@ class OpeningSplashScreen(LogoScreen):
         from seedsigner.controller import Controller
         controller = Controller.get_instance()
 
+        fast_boot = (getattr(self.renderer, "display_type", None) == "st7789"
+                     and (self.canvas_width, self.canvas_height) == (240, 240))
+
         # TODO: Fix for the screenshot generator. When generating screenshots for
         # multiple locales, there is a button still in the canvas from the previous
         # screenshot, even though the Renderer has been reconfigured and re-
@@ -83,7 +86,7 @@ class OpeningSplashScreen(LogoScreen):
             logo_offset_y = 0
 
         background = Image.new("RGBA", size=self.logo.size, color="black")
-        if not self.renderer.is_screenshot_generator:
+        if not self.renderer.is_screenshot_generator and not fast_boot:
             # Fade in alpha
             for i in range(250, -1, -25):
                 self.logo.putalpha(255 - i)
@@ -114,7 +117,7 @@ class OpeningSplashScreen(LogoScreen):
             self.renderer.show_image()
 
         if show_partner_logos:
-            if not self.renderer.is_screenshot_generator:
+            if not self.renderer.is_screenshot_generator and not fast_boot:
                 # Hold on the version num for a moment
                 time.sleep(1)
 
@@ -138,7 +141,7 @@ class OpeningSplashScreen(LogoScreen):
 
             self.renderer.show_image()
 
-        if not self.renderer.is_screenshot_generator:
+        if not self.renderer.is_screenshot_generator and not fast_boot:
             # Hold on the splash screen for a moment
             time.sleep(2)
 
