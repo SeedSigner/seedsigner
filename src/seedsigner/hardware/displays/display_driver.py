@@ -65,6 +65,13 @@ class DisplayDriverFactory:
         if display_type not in ALL_DISPLAY_TYPES:
             raise ValueError(f"Invalid display type: {display_type}")
 
+        # The early splash can hand off its already initialized original panel.
+        # All other configurations retain the standard driver factory.
+        from seedsigner.hardware.displays.fast_boot import claim_early_display
+        early_display = claim_early_display(display_type, width, height)
+        if early_display is not None:
+            return early_display
+
         if display_type == DISPLAY_TYPE__ST7789:
             if width not in [240, 320] or height != 240:
                 raise ValueError("ST7789 display only supports 240x240 or 320x240 resolutions")

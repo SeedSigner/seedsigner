@@ -26,16 +26,19 @@ class ST7789(BaseDisplayDriver):
 
         GPIO.setmode(GPIO.BOARD)
         GPIO.setwarnings(False)
-        GPIO.setup(self._dc,GPIO.OUT)
-        GPIO.setup(self._rst,GPIO.OUT)
-        GPIO.setup(self._bl,GPIO.OUT)
-        GPIO.output(self._bl, GPIO.HIGH)
-
-        #Initialize SPI
-        self._spi = spidev.SpiDev(0, 0)
-        self._spi.max_speed_hz = 40000000
-
-        self.init()
+        # Keep the panel dark until a complete frame has been transferred.
+        GPIO.setup(self._bl, GPIO.OUT, initial=GPIO.LOW)
+        GPIO.setup(self._dc, GPIO.OUT)
+        GPIO.setup(self._rst, GPIO.OUT)
+        self._backlight_on = False
+        self._spi = None
+        try:
+            self._spi = spidev.SpiDev(0, 0)
+            self._spi.max_speed_hz = 40000000
+            self.init()
+        except Exception:
+            self.cleanup()
+            raise
 
 
     """    Write register address and data     """
@@ -124,7 +127,8 @@ class ST7789(BaseDisplayDriver):
         self.command(0x21)  # inversion ON; 0x20 = inversion OFF
 
         self.command(0x11)
-
+        # Allow the controller to leave sleep mode before writing pixels.
+        time.sleep(0.12)
         self.command(0x29)
 
     def reset(self):
@@ -164,16 +168,31 @@ class ST7789(BaseDisplayDriver):
         arr = array.array("H", Image.convert("BGR;16").tobytes())
         arr.byteswap()
         pix = arr.tobytes()
-        self.SetWindows ( 0, 0, self.width, self.height)
-        GPIO.output(self._dc,GPIO.HIGH)
-        self._spi.writebytes2(pix)	
+        self.show_rgb565(pix)
+
+    def show_rgb565(self, pixels):
+        """Write a full preformatted RGB565 frame; expose it only after success."""
+        if len(pixels) != self.width * self.height * 2:
+            raise ValueError("RGB565 frame has incorrect length")
+        self.SetWindows(0, 0, self.width, self.height)
+        GPIO.output(self._dc, GPIO.HIGH)
+        self._spi.writebytes2(pixels)
+        if not self._backlight_on:
+            GPIO.output(self._bl, GPIO.HIGH)
+            self._backlight_on = True
+
+    def cleanup(self):
+        # Do not clean up unrelated input pins or other GPIO resources.
+        GPIO.output(self._bl, GPIO.LOW)
+        self._backlight_on = False
+        if self._spi is not None:
+            self._spi.close()
+            self._spi = None	
         
     def clear(self):
         """Clear contents of image buffer"""
         _buffer = [0xff]*(self.width * self.height * 2)
-        self.SetWindows ( 0, 0, self.width, self.height)
-        GPIO.output(self._dc,GPIO.HIGH)
-        self._spi.writebytes2(_buffer)
+        self.show_rgb565(bytes(_buffer))
 
     def invert(self, enabled: bool = True):
         """Invert how the display interprets colors"""
