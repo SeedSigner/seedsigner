@@ -323,6 +323,24 @@ def test_bitcoin_address():
 
 
 
+def test_bitcoin_uri_with_colon_in_params():
+    """
+    A BIP-21 URI may have a ":" in its query params, like a payjoin "pj=" url or a
+    label. Decoder should still read the address.
+    """
+    for params in [
+        "?amount=0.01&pj=https://btcpay.example.com/BTC/pj",
+        "?label=Order:42",
+        "?message=Pay%20me:now",
+    ]:
+        d = DecodeQR()
+        status = d.add_data("bitcoin:" + native_segwit_address_mainnet + params)
+        assert status == DecodeQRStatus.COMPLETE
+        assert d.get_address() == native_segwit_address_mainnet
+        assert d.get_address_type() == (SettingsConstants.NATIVE_SEGWIT, SettingsConstants.MAINNET)
+
+
+
 def test_invalid_bitcoin_address():
     """
     Decoder should fail to parse invalid address data.
