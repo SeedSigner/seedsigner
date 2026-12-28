@@ -302,6 +302,58 @@ class TestPSBTParser:
         assert parser.verified_input_derivation_paths == [[filled_derivation]]
 
 
+    def test_has_matching_input_fingerprint_caches_root_and_derivations(self):
+        """
+        Zero-fingerprint fallback in has_matching_input_fingerprint() should derive the
+        BIP32 root lazily (at most once) and reuse intermediate derivation levels across
+        inputs, while skipping root derivation entirely when fingerprints are non-zero.
+        """
+        from unittest.mock import patch
+        from embit.psbt import DerivationPath
+
+        # 1. Non-zero fingerprints should only derive root once (inside seed.get_fingerprint)
+        psbt_with_fp = PSBT.parse(a2b_base64(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_1_INPUT))
+        wrong_seed = Seed(["bacon"] * 24)
+        with patch.object(bip32.HDKey, "from_seed", wraps=bip32.HDKey.from_seed) as mock_from_seed:
+            assert not PSBTParser.has_matching_input_fingerprint(psbt_with_fp, wrong_seed, SettingsConstants.REGTEST)
+            assert mock_from_seed.call_count == 1
+
+        # 2. Multi-input zero-fingerprint PSBT with shared prefix m/84h/1h/0h/0/i:
+        #    root should be derived lazily once for the fallback (plus once inside
+        #    seed.get_fingerprint = 2 total instead of 11), and shared prefix levels
+        #    should be cached across inputs.
+        owner_root = root_for_seed(PSBTTestData.seed)
+        psbt_zero_fp = PSBT.parse(a2b_base64(PSBTTestData.SINGLE_SIG_NATIVE_SEGWIT_1_INPUT))
+        base_input = psbt_zero_fp.inputs[0]
+        base_input.bip32_derivations.clear()
+        for i in range(10):
+            path_indices = bip32.parse_path(f"m/84h/1h/0h/0/{i}")
+            pubkey = owner_root.derive(path_indices).get_public_key()
+            base_input.bip32_derivations[pubkey] = DerivationPath(
+                fingerprint=b"\x00\x00\x00\x00",
+                derivation=path_indices,
+            )
+
+        orig_child = bip32.HDKey.child
+        child_calls = 0
+
+        def counting_child(self_key, index, *args, **kwargs):
+            nonlocal child_calls
+            child_calls += 1
+            return orig_child(self_key, index, *args, **kwargs)
+
+        with patch.object(bip32.HDKey, "from_seed", wraps=bip32.HDKey.from_seed) as mock_from_seed, \
+             patch.object(bip32.HDKey, "child", counting_child):
+            assert not PSBTParser.has_matching_input_fingerprint(psbt_zero_fp, wrong_seed, SettingsConstants.REGTEST)
+            # 1 in seed.get_fingerprint() + 1 cached fallback root (instead of 11)
+            assert mock_from_seed.call_count == 2
+            # 1 in seed.get_fingerprint() + 4 shared prefix steps (84h, 1h, 0h, 0) + 10 leaf indices = 15 instead of 51
+            assert child_calls == 15
+
+        # Matching seed still returns True via the cached fallback path
+        assert PSBTParser.has_matching_input_fingerprint(psbt_zero_fp, PSBTTestData.seed, SettingsConstants.REGTEST)
+
+
     def test_trim_and_sig_count(self):
         """
         PSBTParser should correctly trim a psbt of all unnecessary data and count the number of
